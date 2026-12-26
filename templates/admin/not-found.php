@@ -1,0 +1,1 @@
+<section class="panel empty-state"><h1><?= e($pageTitle) ?></h1><p>Die angeforderte Admin-Seite wurde nicht gefunden oder die Aktion ist nicht erlaubt.</p><a class="button" href="<?= e(url('admin')) ?>">Zur Übersicht</a></section>

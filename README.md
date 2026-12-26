@@ -1,0 +1,168 @@
+# Hess Sailcoaching – Mini-CMS
+
+Responsiver Relaunch der öffentlichen Website **hess-sailcoaching.com** als eigenständiges PHP/MySQL-Mini-CMS. Die vorhandenen öffentlichen Inhalte wurden als DE/EN-Seitenpaare übernommen und werden lokal aus dieser Anwendung ausgeliefert.
+
+## Funktionsumfang
+
+- **19 kanonische Seiten mit 38 Sprachversionen** (DE/EN), davon 12 Veranstaltungen.
+- Seitentitel, Slug, Meta-Beschreibung, HTML-Inhalt und **eigenes Headerbild je Seite und Sprache**.
+- Veranstaltungen mit Start, Ende, Ort und optionaler, separat gerenderter **Anmeldemaske**.
+- Anmeldefelder entsprechend der Bestandsseite: Name, Adresse, E-Mail, Geburtsdatum, Bootsklasse, Charterboot und Wunschtermin – ergänzt um eine Pflicht-Einwilligung.
+- Anmeldungen werden **zuerst in MySQL gespeichert**. Danach werden eine Benachrichtigung an die im Admin hinterlegte Adresse und eine Bestätigung an die anmeldende Person versendet.
+- Admin-Übersicht mit Filter, Detailansicht, **CSV-Export** und erneutem E-Mail-Versand. Fehler werden pro E-Mail protokolliert.
+- Allgemeine Einstellungen für **Footer DE/EN**, Einwilligungstexte, Standard-Headerbild, Anmelde-Empfänger und beliebig viele **Social-Media-Symbole rechts unten**.
+- Lokal importierte Bilder, Logo, Favicon und **19 PDF-Ausschreibungen**. Die neue Website benötigt die alte TYPO3-Installation für diese Assets nicht mehr.
+- Responsive Navigation, Dropdowns, Veranstaltungskarten und mobiles Menü ohne externe Frontend-Bibliotheken.
+
+## Anforderungen für den Produktivbetrieb
+
+- PHP **8.1 oder neuer** (empfohlen: 8.3) mit `pdo_mysql`, `pdo`, `openssl`, `mbstring`, `dom`, `fileinfo` und `session`.
+- MySQL **8+** oder MariaDB **10.4+**.
+- Composer für `phpmailer/phpmailer`.
+- Apache mit `mod_rewrite` oder eine equivalente Rewrite-Regel.
+- SMTP-Postfach oder transaktionaler SMTP-Dienst.
+- HTTPS im Produktivbetrieb.
+
+Node.js wird **nicht** für die Produktivwebsite benötigt. Es wird nur für optionale HTTP-Tests und die lokale WASM-Preview verwendet.
+
+## Installation
+
+1. Abhängigkeiten installieren:
+
+   ```bash
+   composer install --no-dev --optimize-autoloader
+   ```
+
+2. Konfiguration anlegen und Werte eintragen:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Wichtig sind insbesondere `APP_BASE_URL`, die MySQL-Zugangsdaten sowie die SMTP-Einstellungen. `.env` ist in `.gitignore` enthalten und darf nicht veröffentlicht werden.
+
+3. Den **Document Root des Webservers auf `public/`** zeigen lassen. Bei Apache ist die mitgelieferte `public/.htaccess` für saubere URLs vorgesehen. Nur `public/` soll öffentlich erreichbar sein; `src/`, `config/`, `database/`, `storage/` und `.env` gehören nicht in einen öffentlichen Pfad.
+
+4. Schreibrechte für den PHP-Prozess setzen:
+
+   ```text
+   public/uploads/headers/
+   storage/logs/
+   storage/cache/
+   ```
+
+5. Datenbankschema und mitgelieferte Inhalte importieren:
+
+   ```bash
+   php scripts/migrate.php
+   php scripts/seed.php
+   ```
+
+   Der Seed ist für unveränderte Input-Daten wiederholbar: Vorhandene Seiten werden über ihren DE-Slug aktualisiert statt dupliziert.
+
+6. Ersten Admin anlegen:
+
+   ```bash
+   php scripts/create-admin.php admin@example.com "Stefan Hess"
+   ```
+
+   Ohne `ADMIN_PASSWORD` wird ein einmaliges zufälliges Passwort ausgegeben. Alternativ kann `ADMIN_PASSWORD` in der Server-Umgebung gesetzt werden. Der Login liegt unter `/admin`.
+
+   Passwort zurücksetzen:
+
+   ```bash
+   php scripts/create-admin.php admin@example.com "Stefan Hess" --reset-password
+   ```
+
+## SMTP und E-Mail-Versand
+
+Die Empfängeradresse für neue Anmeldungen wird im Admin unter **Einstellungen** gepflegt. Absender und SMTP-Zugang gehören aus Sicherheitsgründen in `.env` beziehungsweise in die Server-Umgebung:
+
+| Variable | Bedeutung |
+|---|---|
+| `MAIL_TRANSPORT` | `smtp` für Produktivbetrieb; `log` nur für lokale Entwicklung |
+| `MAIL_FROM_ADDRESS` | Vom SMTP-Anbieter freigegebene Absenderadresse |
+| `MAIL_FROM_NAME` | Angezeigter Absendername |
+| `SMTP_HOST` | SMTP-Server |
+| `SMTP_PORT` | Üblicherweise 587 für STARTTLS oder 465 für SSL |
+| `SMTP_SECURE` | `tls`, `ssl` oder leer/`none` |
+| `SMTP_USERNAME` | SMTP-Benutzername, falls Authentifizierung nötig |
+| `SMTP_PASSWORD` | SMTP-Passwort, niemals in Git committen |
+| `MAIL_LOG_PATH` | Zieldatei bei `MAIL_TRANSPORT=log` |
+
+**Wichtig:** `log` und `array` versenden keine echten E-Mails. Vor dem Go-live einen Test mit echtem SMTP auf einer Staging-Umgebung durchführen. Absenderdomain, SPF/DKIM und die Freigabe der Absenderadresse beim Provider prüfen.
+
+## Admin-Bedienung
+
+- **Seiten:** neue Seiten/Veranstaltungen anlegen, Hierarchie und Menüposition pflegen, online/Entwurf schalten und DE/EN-Inhalte getrennt bearbeiten.
+- **Headerbilder:** pro Sprachversion hochladen; JPEG, PNG, WebP und GIF bis 5 MB. Dateiname und MIME-Typ werden serverseitig geprüft.
+- **Anmeldemaske:** bei einer Veranstaltung die Checkbox **„Anmeldeformular auf dieser Seite anzeigen“** aktivieren.
+- **Einstellungen:** Footer, Einwilligungstext, Standard-Header, Anmelde-Empfänger und Social-Media-Linkliste ändern.
+- **Anmeldungen:** suchen/filtern, Details lesen, CSV exportieren und bei einem Mailfehler erneut senden.
+
+Redaktionelles HTML wird mit einer Allowlist bereinigt. Skripte, Event-Handler, iframes und gefährliche URL-Schemata werden entfernt.
+
+## Tests
+
+### PHP und Fachlogik
+
+```bash
+php tests/lint.php
+php tests/run.php
+```
+
+`tests/run.php` verwendet eine separate SQLite-Testdatenbank und den `array`-Mailtransport. Dafür wird lokal `pdo_sqlite` benötigt; produktiv bleibt MySQL die Ziel-Datenbank.
+
+### Content und Assets
+
+```bash
+node tests/validate-content.mjs
+node --check public/assets/js/app.js
+```
+
+### HTTP-Abläufe
+
+Voraussetzung: Node.js 24.18+ und die dev-Abhängigkeiten aus `package.json`:
+
+```bash
+npm install
+node tests/http.mjs
+node tests/http-content.mjs
+```
+
+Die HTTP-Tests sichern eine vorhandene `.env` und stellen sie danach wieder her. Sie decken unter anderem Login, CSRF, DE/EN-Seiten, Registrierung, beide E-Mail-Wege, Admin-Einstellungen, Seiten speichern, CSV-Export und den echten multipart-Header-Upload ab. E-Mails werden dabei nur protokolliert.
+
+### Lokaler Stand dieser Umsetzung
+
+- PHP-Syntaxprüfung und Fachlogik mit SQLite erfolgreich.
+- HTTP-Tests mit Fixture-Inhalten erfolgreich.
+- Content-Prüfungen für 19 Seiten, 38 Sprachversionen und 58 Assets erfolgreich.
+- HTTP-Tests mit den Originalinhalten einschließlich Admin-Speicherungen und Header-Upload erfolgreich.
+- Lokale Preview für Startseite, CSS, Logo und Veranstaltungsseite mit HTTP 200 geprüft.
+
+**Nicht lokal verifiziert:** ein echter MySQL-Server und ein echter SMTP-Versand. Das MySQL-Schema und die PDO-Konfiguration sind für das Zielhosting vorhanden; Migration und SMTP müssen dort mit den realen Zugangsdaten abgenommen werden.
+
+## Optionaler erneuter Content-Import
+
+Der produktive Seed benötigt nur `database/content/site-content.json` und die Dateien unter `public/assets/`. Für einen erneuten Abgleich mit dem öffentlichen TYPO3-Stand:
+
+```bash
+php scripts/prepare-content.php
+node scripts/download-assets.mjs
+php scripts/seed.php
+```
+
+Dafür wird `research/site-content.json` aus dem öffentlichen Crawl benötigt. `prepare-content.php` übernimmt die 19 kanonischen DE/EN-Paare, entfernt alte Navigations-/Footer-/Powermail-Reste und TYPO3-Backend-Links. `download-assets.mjs` lädt referenzierte Dateien lokal und schreibt die URLs um.
+
+## Sicherheit und Go-live-Checkliste
+
+- CSRF-Schutz für alle schreibenden Aktionen, prepared Statements und escaped Ausgaben.
+- `password_hash`/`password_verify`, HttpOnly-Session-Cookies mit `SameSite=Lax` und `Secure` unter HTTPS.
+- Login-Drosselung nach fünf Fehlversuchen innerhalb von 15 Minuten.
+- Honeypot und Zeitprüfung im Anmeldeformular.
+- Upload-Begrenzung, MIME-Prüfung und zufällige Dateinamen.
+- CSV-Formel-Injection wird beim Export entschärft.
+- Vor dem Go-live: Termine und Orte redaktionell gegenprüfen, Empfängeradresse bestätigen, Impressum/Datenschutz und Einwilligungstexte rechtlich prüfen, MySQL-Migration sowie echten SMTP-Versand auf Staging testen.
+- Backups für MySQL, `.env` und `public/uploads/headers/` einrichten.
+
+Die aus der Bestandsseite übernommenen Teilnehmerrichtlinien und der vorkonfigurierte Einwilligungstext ersetzen keine rechtliche Prüfung. Die großen PDF-Dateien wurden bewusst unverändert übernommen.

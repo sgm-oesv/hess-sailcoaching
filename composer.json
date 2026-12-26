@@ -1,0 +1,23 @@
+{
+  "name": "hess-sailcoaching/mini-cms",
+  "description": "Mini-CMS und Veranstaltungsanmeldung für Hess Sailcoaching",
+  "type": "project",
+  "require": {
+    "php": ">=8.1",
+    "ext-dom": "*",
+    "ext-fileinfo": "*",
+    "ext-mbstring": "*",
+    "ext-openssl": "*",
+    "ext-pdo": "*",
+    "ext-pdo_mysql": "*",
+    "phpmailer/phpmailer": "^6.9"
+  },
+  "autoload": {
+    "psr-4": {
+      "HessSailcoaching\\": "src/"
+    }
+  },
+  "config": {
+    "sort-packages": true
+  }
+}

@@ -1,0 +1,16 @@
+.env
+.tools/
+vendor/
+node_modules/
+research/
+storage/*.sqlite
+storage/*.sqlite-*
+storage/logs/*
+storage/cache/*
+!storage/logs/.gitkeep
+!storage/cache/.gitkeep
+public/uploads/headers/*
+!public/uploads/headers/.gitkeep
+*.log
+.DS_Store
+Thumbs.db
