@@ -25,6 +25,14 @@ let failures = 0;
 let checks = 0;
 let server;
 let uploadedTestImage = null;
+const ogDirectory = path.join(root, 'public/uploads/og');
+const ogDirectoryExisted = fs.existsSync(ogDirectory);
+const previousOgFiles = new Map();
+if (ogDirectoryExisted) {
+  for (const entry of fs.readdirSync(ogDirectory, { withFileTypes: true })) {
+    if (entry.isFile()) previousOgFiles.set(entry.name, fs.readFileSync(path.join(ogDirectory, entry.name)));
+  }
+}
 const check = (condition, message, details = '') => {
   checks++;
   if (condition) console.log(`OK   ${message}`);
@@ -80,6 +88,10 @@ try {
   check(response.text.includes('assets/images/logo.png') && response.text.includes('assets/images/imported/csm_neu_palamos3'), 'Logo und lokales Headerbild werden ausgeliefert');
   check(response.text.includes('hess_sailcoaching@icloud.com') && response.text.includes('facebook.com/HessSailcoaching'), 'Footer und Facebook stammen aus den Einstellungen');
   check(response.text.includes('Ausschreibung Palamos 15. Nov. 2026'), 'Aktuelle Veranstaltung erscheint auf der Startseite');
+  check(response.text.includes('<link rel="canonical" href="http://localhost/de/home">')
+    && response.text.includes('property="og:image"') && response.text.includes('property="og:image:width"')
+    && response.text.includes('name="twitter:card" content="summary_large_image"'),
+  'Öffentliche Seite enthält Canonical-, Open-Graph- und Twitter/X-Meta-Tags');
 
   response = await request('/index.php?route=de/training');
   check(response.httpStatusCode === 200 && response.text.includes('Foilingcamps Palamos mit Skeeta und Onefly') && response.text.includes('Foilingcamps Gardasee'), 'Trainingsseite zeigt ihre Unterseiten');
@@ -129,6 +141,9 @@ try {
   check(response.httpStatusCode === 200 && response.text.includes('hess_sailcoaching@icloud.com'), 'Einstellungsformular enthält Import-Empfänger');
   check(response.text.includes('data-rich-text') && response.text.includes('data-rich-text-editor'), 'Rich-Text-Editor ist in den Einstellungen vorhanden');
   check(!response.text.includes('data-editor-guidelines'), 'HG:orange ist auf den Seiteninhalt-Editor begrenzt');
+  check(response.text.includes('name="og_site_name"') && response.text.includes('name="og_default_title"')
+    && response.text.includes('name="og_default_description"') && response.text.includes('name="og_twitter_site"')
+    && response.text.includes('name="og_default_image"'), 'Einstellungsformular enthält alle Open-Graph-Felder');
   csrf = token(response.text);
   const settings = new URLSearchParams();
   settings.append('csrf_token', csrf);
@@ -137,6 +152,10 @@ try {
   settings.append('footer_en', '<p>New test footer</p>');
   settings.append('consent_text_de', 'Test-Einwilligung DE *');
   settings.append('consent_text_en', 'Test consent EN *');
+  settings.append('og_site_name', 'Hess Sailcoaching');
+  settings.append('og_default_title', 'Hess Sailcoaching Standardtitel');
+  settings.append('og_default_description', 'Standardbeschreibung für Social Media');
+  settings.append('og_twitter_site', 'hess_sail');
   settings.append('social_platform[]', 'facebook');
   settings.append('social_url[]', 'https://www.facebook.com/HessSailcoaching');
   settings.append('social_platform[]', 'instagram');
@@ -144,13 +163,25 @@ try {
   response = await request('/index.php?route=admin/settings', post(settings));
   check(response.httpStatusCode === 302 && (response.headers.location?.[0] ?? '').includes('admin/settings'), 'Allgemeine Einstellungen werden gespeichert', `${response.httpStatusCode} ${response.errors}`);
 
+  const invalidOgSettings = new URLSearchParams(settings);
+  invalidOgSettings.set('csrf_token', csrf);
+  invalidOgSettings.set('og_twitter_site', '@@invalid');
+  response = await request('/index.php?route=admin/settings', post(invalidOgSettings));
+  check(response.httpStatusCode === 200 && response.text.includes('Der Twitter/X-Name darf nur'),
+    'Ungültiger Twitter/X-Name wird serverseitig abgelehnt', `${response.httpStatusCode} ${response.errors}`);
+
   response = await request('/index.php?route=admin/settings');
+  check(response.text.includes('name="og_twitter_site" value="@hess_sail"'),
+    'Twitter/X-Name wird mit führendem @ normalisiert und gespeichert');
   const footerEditor = response.text.match(/<div class="rich-text-editor"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
   check(footerEditor.includes('Neuer Testfooter') && !footerEditor.includes('<script'), 'Rich-Text-Editor lädt bereinigte Footer-Inhalte');
 
   response = await request('/index.php?route=de/home');
   check(response.text.includes('Neuer Testfooter') && !response.text.includes('<script>alert(1)</script>'), 'Footer wird aktualisiert und Skripte werden entfernt');
   check(response.text.includes('instagram.com/hesssailcoaching'), 'Neues Social-Media-Symbol erscheint rechts unten');
+  check(response.text.includes('<meta name="twitter:site" content="@hess_sail">')
+    && response.text.includes('<meta property="og:site_name" content="Hess Sailcoaching">'),
+  'Gespeicherte Open-Graph-Settings erscheinen auf der öffentlichen Seite');
 
   response = await request(`/index.php?route=admin/pages/edit&id=${ids.home_id}`);
   check(response.httpStatusCode === 200 && response.text.includes('name="content_de"') && response.text.includes('name="header_en"'), 'Seiteneditor enthält DE/EN-Inhalt und Header-Uploads');
@@ -457,6 +488,23 @@ try {
   if (uploadedTestImage) {
     const uploadPath = path.join(root, 'public/uploads/headers', uploadedTestImage);
     if (fs.existsSync(uploadPath)) fs.unlinkSync(uploadPath);
+  }
+  if (fs.existsSync(ogDirectory)) {
+    for (const entry of fs.readdirSync(ogDirectory, { withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const filePath = path.join(ogDirectory, entry.name);
+      if (!previousOgFiles.has(entry.name)) {
+        fs.unlinkSync(filePath);
+      } else {
+        const previousContent = previousOgFiles.get(entry.name);
+        if (!fs.readFileSync(filePath).equals(previousContent)) fs.writeFileSync(filePath, previousContent);
+      }
+    }
+    for (const [filename, previousContent] of previousOgFiles) {
+      const filePath = path.join(ogDirectory, filename);
+      if (!fs.existsSync(filePath)) fs.writeFileSync(filePath, previousContent);
+    }
+    if (!ogDirectoryExisted && fs.readdirSync(ogDirectory).length === 0) fs.rmdirSync(ogDirectory);
   }
   restoreEnv();
   restoreSetupLock();

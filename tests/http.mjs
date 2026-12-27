@@ -16,6 +16,14 @@ try {
 const root = process.cwd();
 const envPath = path.join(root, '.env');
 const previousEnv = fs.existsSync(envPath) ? fs.readFileSync(envPath) : null;
+const ogDirectory = path.join(root, 'public/uploads/og');
+const ogDirectoryExisted = fs.existsSync(ogDirectory);
+const previousOgFiles = new Map();
+if (ogDirectoryExisted) {
+  for (const entry of fs.readdirSync(ogDirectory, { withFileTypes: true })) {
+    if (entry.isFile()) previousOgFiles.set(entry.name, fs.readFileSync(path.join(ogDirectory, entry.name)));
+  }
+}
 let failures = 0;
 let checks = 0;
 let server;
@@ -156,6 +164,23 @@ try {
 } finally {
   if (server) {
     try { await server[Symbol.asyncDispose](); } catch {}
+  }
+  if (fs.existsSync(ogDirectory)) {
+    for (const entry of fs.readdirSync(ogDirectory, { withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const filePath = path.join(ogDirectory, entry.name);
+      if (!previousOgFiles.has(entry.name)) {
+        fs.unlinkSync(filePath);
+      } else {
+        const previousContent = previousOgFiles.get(entry.name);
+        if (!fs.readFileSync(filePath).equals(previousContent)) fs.writeFileSync(filePath, previousContent);
+      }
+    }
+    for (const [filename, previousContent] of previousOgFiles) {
+      const filePath = path.join(ogDirectory, filename);
+      if (!fs.existsSync(filePath)) fs.writeFileSync(filePath, previousContent);
+    }
+    if (!ogDirectoryExisted && fs.readdirSync(ogDirectory).length === 0) fs.rmdirSync(ogDirectory);
   }
   restoreEnv();
 }

@@ -13,6 +13,8 @@ storage/setup.lock
 # public/setup.php ist versioniert; nach Verwendung deaktivieren und SETUP_TOKEN entfernen
 public/uploads/headers/*
 !public/uploads/headers/.gitkeep
+public/uploads/og/*
+!public/uploads/og/.gitkeep
 *.log
 .DS_Store
 Thumbs.db

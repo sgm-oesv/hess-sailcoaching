@@ -10,12 +10,14 @@ final class PublicController
 {
     private PageRepository $pages;
     private SettingsRepository $settings;
+    private OpenGraphImageManager $openGraphImages;
     private RegistrationService $registrationService;
 
-    public function __construct()
+    public function __construct(?OpenGraphImageManager $openGraphImages = null)
     {
         $this->pages = new PageRepository();
         $this->settings = new SettingsRepository();
+        $this->openGraphImages = $openGraphImages ?? new OpenGraphImageManager();
         $registrations = new RegistrationRepository();
         $this->registrationService = new RegistrationService(
             $this->pages,
@@ -109,14 +111,57 @@ final class PublicController
         $settings = $this->settings->all();
         $isHome = $page && ($page['slug'] ?? '') === 'home';
         $title = $page['title'] ?? t('not_found', $language);
+        $siteName = trim((string) ($settings['og_site_name'] ?? '')) ?: 'Hess Sailcoaching';
+        $description = trim((string) ($page['meta_description'] ?? ''));
+        if ($description === '') {
+            $description = trim((string) ($settings['og_default_description'] ?? ''));
+        }
+        if ($description === '') {
+            $description = 'Hess Sailcoaching – Segeltraining mit Stefan Hess';
+        }
+        $defaultTitle = trim((string) ($settings['og_default_title'] ?? ''));
+        $ogTitle = $title !== '' ? $title : ($defaultTitle !== '' ? $defaultTitle : $siteName);
+        $headerImage = !empty($page['header_image'])
+            ? $page['header_image']
+            : ($settings['default_header_image'] ?? '');
+        $ogSources = array_values(array_unique(array_filter([
+            $page['header_image'] ?? null,
+            $settings['og_default_image'] ?? null,
+            $settings['default_header_image'] ?? null,
+            'assets/images/logo.png',
+        ], static fn ($source): bool => is_string($source) && trim($source) !== '')));
+        $ogImages = [];
+        foreach ($ogSources as $ogSource) {
+            $ogImages = $this->openGraphImages->ensureVariants($ogSource);
+            if ($ogImages !== []) {
+                break;
+            }
+        }
+        $ogImage = $ogImages['og'] ?? [];
+        $twitterImage = $ogImages['twitter'] ?? $ogImage;
+        $canonicalPath = $language . '/' . ($page['slug'] ?? ($slug !== '' ? $slug : 'home'));
+        $ogLocale = $language === 'de' ? 'de_DE' : 'en_US';
+        $ogLocaleAlternate = $language === 'de' ? 'en_US' : 'de_DE';
+        $ogType = $page && ($page['page_type'] ?? '') === 'event' ? 'article' : 'website';
+        $twitterSite = trim((string) ($settings['og_twitter_site'] ?? ''));
 
         View::render('public/page', [
             'page' => $page,
             'lang' => $language,
             'slug' => $slug,
             'pageTitle' => $title,
-            'metaDescription' => $page['meta_description'] ?? 'Hess Sailcoaching – Segeltraining mit Stefan Hess',
-            'headerImage' => $page['header_image'] ?? ($settings['default_header_image'] ?? ''),
+            'metaDescription' => $description,
+            'headerImage' => $headerImage,
+            'canonicalUrl' => absolute_url($canonicalPath),
+            'ogTitle' => $ogTitle,
+            'ogDescription' => $description,
+            'ogSiteName' => $siteName,
+            'ogType' => $ogType,
+            'ogLocale' => $ogLocale,
+            'ogLocaleAlternate' => $ogLocaleAlternate,
+            'ogImage' => $ogImage,
+            'twitterImage' => $twitterImage,
+            'twitterSite' => $twitterSite,
             'menu' => $this->pages->menu($language),
             'children' => $fullPage ? $this->pages->children((int) $fullPage['id'], $language) : [],
             'events' => $isHome ? $this->pages->upcomingEvents($language) : [],

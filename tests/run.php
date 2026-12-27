@@ -3,10 +3,14 @@
 declare(strict_types=1);
 
 use HessSailcoaching\Auth;
+use HessSailcoaching\Config;
 use HessSailcoaching\Database;
 use HessSailcoaching\HtmlSanitizer;
+use HessSailcoaching\HtmlTidy;
 use HessSailcoaching\Mailer;
+use HessSailcoaching\OpenGraphImageManager;
 use HessSailcoaching\PageRepository;
+use HessSailcoaching\PublicController;
 use HessSailcoaching\RegistrationRepository;
 use HessSailcoaching\RegistrationService;
 use HessSailcoaching\SettingsRepository;
@@ -117,6 +121,13 @@ $clean = $sanitizer->sanitize('<script>alert(1)</script><p onclick="alert(2)">Ha
 $check(!str_contains($clean, '<script') && !str_contains($clean, 'onclick') && !str_contains($clean, 'javascript:') && !str_contains($clean, 'onerror'), 'HTML-Sanitizer entfernt aktive Inhalte');
 $check(str_contains($clean, 'Hallo') && str_contains($clean, 'image.jpg'), 'HTML-Sanitizer erhält erlaubte Inhalte');
 
+$htmlTidy = new HtmlTidy();
+$tidied = $htmlTidy->tidy('<div class="participation-guidelines"><p><strong>Fett</strong> und <em>kursiv</em><ul><li>Eins<li>Zwei</ul></div>');
+$check(substr_count($tidied, '<li>') === 2 && substr_count($tidied, '</li>') === 2, 'HTML-Tidy schließt fehlerhaft verschachtelte Listenelemente');
+$check(str_contains($tidied, 'class="participation-guidelines"') && str_contains($tidied, '<strong>Fett</strong>') && str_contains($tidied, '<em>kursiv</em>'), 'HTML-Tidy erhält erlaubte Formatierungen und participation-guidelines');
+$tidiedSafe = $htmlTidy->tidy($sanitizer->sanitize('<p onclick="alert(1)">Text<script>alert(2)</script></p>'));
+$check(!str_contains($tidiedSafe, '<script') && !str_contains($tidiedSafe, 'onclick') && str_contains($tidiedSafe, 'Text'), 'Sanitizing läuft vor HTML-Tidy und entfernt aktive Inhalte');
+
 $registrations = new RegistrationRepository();
 $service = new RegistrationService($pages, $registrations, $settings, new Mailer());
 $input = [
@@ -141,6 +152,189 @@ $mailFailure = $service->submit($eventId, 'en', $input);
 $check($mailFailure['success'] && $mailFailure['mail_error'], 'Fehlende Empfängeradresse als Mailfehler gemeldet');
 $failedStored = $registrations->find((int) $mailFailure['id']);
 $check($failedStored['notification_status'] === 'failed' && $failedStored['confirmation_status'] === 'sent', 'Teilweiser Mailfehler korrekt protokolliert');
+
+$ogTestDirectory = sys_get_temp_dir() . '/hess-sailcoaching-og-' . bin2hex(random_bytes(6));
+$ogManager = new OpenGraphImageManager($ogTestDirectory);
+$createdHeaderFiles = [];
+$makeHeaderImage = static function () use (&$createdHeaderFiles): string {
+    $directory = ROOT_PATH . '/public/uploads/headers';
+    if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
+        throw new RuntimeException('Temporaeres Upload-Verzeichnis konnte nicht erstellt werden.');
+    }
+    $filename = 'og-test-' . bin2hex(random_bytes(8)) . '.png';
+    $destination = $directory . '/' . $filename;
+    if (!copy(ROOT_PATH . '/public/assets/images/logo.png', $destination)) {
+        throw new RuntimeException('Temporaeres Testbild konnte nicht erstellt werden.');
+    }
+    $createdHeaderFiles[] = $destination;
+    return 'uploads/headers/' . $filename;
+};
+$variantFile = static fn (array $description): string => $ogTestDirectory . '/' . basename((string) ($description['path'] ?? ''));
+$renderRoute = static function (string $route) use ($ogManager): string {
+    $controller = new PublicController($ogManager);
+    ob_start();
+    try {
+        $controller->handle($route);
+        return (string) ob_get_clean();
+    } catch (Throwable $exception) {
+        ob_end_clean();
+        throw $exception;
+    }
+};
+
+try {
+    $logoVariants = $ogManager->ensureVariants('assets/images/logo.png');
+    $imageProcessorAvailable = function_exists('imagecreatetruecolor') || class_exists(Imagick::class);
+    foreach (['og' => [1200, 630], 'twitter' => [1200, 675]] as $name => [$width, $height]) {
+        $description = $logoVariants[$name] ?? [];
+        $file = $variantFile($description);
+        $info = is_file($file) ? @getimagesize($file) : null;
+        if ($imageProcessorAvailable) {
+            $check(is_array($info) && (int) $info[0] === $width && (int) $info[1] === $height
+                && ($info['mime'] ?? '') === 'image/jpeg', "OG-Variante $name hat exakt {$width}x{$height} Pixel als JPEG");
+        } else {
+            $check(($description['path'] ?? '') === 'assets/images/logo.png', "OG-Variante $name faellt ohne Bildprozessor auf das Original zurueck");
+        }
+    }
+
+    $externalUrl = 'https://example.com/social.jpg?x=1&y=2';
+    $externalVariants = $ogManager->ensureVariants($externalUrl);
+    $check(($externalVariants['og']['path'] ?? '') === $externalUrl
+        && array_key_exists('width', $externalVariants['og'] ?? []) && $externalVariants['og']['width'] === null,
+        'Externe OG-Bilder werden ohne Download und ohne erfundene Abmessungen uebernommen');
+    $check($ogManager->ensureVariants('uploads/headers/fehlt.png') === [], 'Fehlende lokale OG-Bilder werden abgelehnt');
+    $check($ogManager->ensureVariants('../src/Database.php') === [], 'Pfad-Traversal bei OG-Bildern wird abgelehnt');
+
+    $invalidImagePath = 'uploads/headers/og-test-' . bin2hex(random_bytes(8)) . '.png';
+    $invalidImageFile = ROOT_PATH . '/public/' . $invalidImagePath;
+    file_put_contents($invalidImageFile, 'Dies ist kein Bild.');
+    $createdHeaderFiles[] = $invalidImageFile;
+    $check($ogManager->ensureVariants($invalidImagePath) === [], 'Ungueltige Bilddateien werden nicht als OG-Bild ausgegeben');
+
+    $deleteSource = $makeHeaderImage();
+    $deleteVariants = $ogManager->ensureVariants($deleteSource);
+    $deleteFiles = [$variantFile($deleteVariants['og'] ?? []), $variantFile($deleteVariants['twitter'] ?? [])];
+    $ogManager->deleteVariants($deleteSource);
+    if ($imageProcessorAvailable) {
+        $check(!is_file($deleteFiles[0]) && !is_file($deleteFiles[1]), 'Loeschen eines Headerbildes entfernt auch seine generierten OG-Varianten');
+    } else {
+        $check(true, 'OG-Loeschpruefung ohne Bildprozessor nicht erforderlich');
+    }
+
+    $pageImage = $makeHeaderImage();
+    $ogDefaultImage = $makeHeaderImage();
+    $defaultHeaderImage = $makeHeaderImage();
+    $settings->saveMany([
+        'og_site_name' => 'Hess Sailcoaching & Partner',
+        'og_default_title' => 'Standardtitel',
+        'og_default_description' => 'Standardbeschreibung & mehr',
+        'og_twitter_site' => '@hess_sail',
+        'og_default_image' => $ogDefaultImage,
+        'default_header_image' => $defaultHeaderImage,
+    ]);
+    $testConfig = require ROOT_PATH . '/config/config.php';
+    $testConfig['app']['base_url'] = 'https://example.test';
+    Config::init($testConfig);
+    $_SESSION = [];
+
+    $expectedOgDefault = $ogManager->ensureVariants($ogDefaultImage)['og'] ?? [];
+    $expectedTwitterDefault = $ogManager->ensureVariants($ogDefaultImage)['twitter'] ?? [];
+    $homeHtml = $renderRoute('de/home');
+    $check(str_contains($homeHtml, '<link rel="canonical" href="https://example.test/de/home">')
+        && str_contains($homeHtml, '<meta property="og:url" content="https://example.test/de/home">'),
+        'Canonical und og:url sind absolute URLs');
+    $check(str_contains($homeHtml, '<meta property="og:image" content="' . e(absolute_media_url($expectedOgDefault['path'] ?? '')) . '">')
+        && str_contains($homeHtml, '<meta name="twitter:image" content="' . e(absolute_media_url($expectedTwitterDefault['path'] ?? '')) . '">'),
+        'Ohne Seitenbild gewinnt das OG-Standardbild vor dem Header-Standard');
+    $check(str_contains($homeHtml, '<meta property="og:site_name" content="Hess Sailcoaching &amp; Partner">')
+        && str_contains($homeHtml, '<meta property="og:description" content="Standardbeschreibung &amp; mehr">')
+        && str_contains($homeHtml, '<meta name="twitter:site" content="@hess_sail">'),
+        'OG-Settings werden escaped und Twitter/X-Name ausgegeben');
+    $check(str_contains($homeHtml, '<meta property="og:locale" content="de_DE">')
+        && str_contains($homeHtml, '<meta property="og:locale:alternate" content="en_US">')
+        && str_contains($homeHtml, '<meta property="og:type" content="website">')
+        && str_contains($homeHtml, '<meta name="twitter:card" content="summary_large_image">'),
+        'DE-Locale, Seitentyp und Twitter-Card werden ausgegeben');
+    $expectedWidth = (int) ($expectedOgDefault['width'] ?? 0);
+    $expectedHeight = (int) ($expectedOgDefault['height'] ?? 0);
+    $check($expectedWidth > 0 && $expectedHeight > 0
+        && str_contains($homeHtml, '<meta property="og:image:width" content="' . $expectedWidth . '">')
+        && str_contains($homeHtml, '<meta property="og:image:height" content="' . $expectedHeight . '">')
+        && str_contains($homeHtml, '<meta property="og:image:type" content="' . e((string) ($expectedOgDefault['mime'] ?? '')) . '">'),
+        'OG-Bildabmessungen und MIME-Typ stammen aus der tatsaechlichen Datei');
+
+    $homePage = $pages->findById($homeId);
+    $homeTranslations = [];
+    foreach (['de', 'en'] as $language) {
+        $translation = $homePage['translations'][$language];
+        $homeTranslations[$language] = [
+            'title' => $translation['title'],
+            'slug' => $translation['slug'],
+            'header_image' => $pageImage,
+            'content' => $translation['content'],
+            'meta_description' => $language === 'de' ? 'Seitenbeschreibung & "Zitat"' : $translation['meta_description'],
+        ];
+    }
+    $pages->save($homePage, $homeTranslations, $homeId);
+    $expectedPageImage = $ogManager->ensureVariants($pageImage)['og'] ?? [];
+    $homeHtml = $renderRoute('de/home');
+    $check(str_contains($homeHtml, '<meta property="og:image" content="' . e(absolute_media_url($expectedPageImage['path'] ?? '')) . '">'),
+        'Eigenes Headerbild der Seite hat Vorrang vor allen OG-Standardbildern');
+    $check(str_contains($homeHtml, '<meta property="og:description" content="Seitenbeschreibung &amp; &quot;Zitat&quot;">'),
+        'Seiten-Meta-Beschreibung hat Vorrang und wird escaped');
+
+    $homeHtml = $renderRoute('en/home');
+    $check(str_contains($homeHtml, '<meta property="og:locale" content="en_US">')
+        && str_contains($homeHtml, '<meta property="og:locale:alternate" content="de_DE">')
+        && str_contains($homeHtml, '<link rel="canonical" href="https://example.test/en/home">'),
+        'EN-Seiten erhalten eigene Locale und Canonical-URL');
+    $eventHtml = $renderRoute('de/training/gardasee');
+    $check(str_contains($eventHtml, '<meta property="og:type" content="article">'), 'Veranstaltungsseiten verwenden den OG-Typ article');
+
+    $homePage = $pages->findById($homeId);
+    foreach (['de', 'en'] as $language) {
+        $translation = $homePage['translations'][$language];
+        $homeTranslations[$language] = [
+            'title' => $translation['title'],
+            'slug' => $translation['slug'],
+            'header_image' => null,
+            'content' => $translation['content'],
+            'meta_description' => '',
+        ];
+    }
+    $pages->save($homePage, $homeTranslations, $homeId);
+    $settings->saveMany(['og_default_image' => '']);
+    $expectedHeaderImage = $ogManager->ensureVariants($defaultHeaderImage)['og'] ?? [];
+    $homeHtml = $renderRoute('de/home');
+    $check(str_contains($homeHtml, '<meta property="og:image" content="' . e(absolute_media_url($expectedHeaderImage['path'] ?? '')) . '">'),
+        'Ohne Seiten- und OG-Standardbild greift der Header-Standard');
+
+    $settings->saveMany(['og_default_image' => 'uploads/headers/fehlt.png', 'default_header_image' => '']);
+    $expectedLogoImage = $ogManager->ensureVariants('assets/images/logo.png')['og'] ?? [];
+    $homeHtml = $renderRoute('de/home');
+    $check(str_contains($homeHtml, '<meta property="og:image" content="' . e(absolute_media_url($expectedLogoImage['path'] ?? '')) . '">'),
+        'Ungueltige oder fehlende Bilder blockieren den Logo-Fallback nicht');
+
+    $settings->saveMany(['og_default_image' => $externalUrl]);
+    $homeHtml = $renderRoute('de/home');
+    $check(str_contains($homeHtml, '<meta property="og:image" content="https://example.com/social.jpg?x=1&amp;y=2">')
+        && !str_contains($homeHtml, 'property="og:image:width"'),
+        'Externe OG-URLs werden escaped und ohne leere Dimensions-Tags ausgegeben');
+} finally {
+    foreach ($createdHeaderFiles as $file) {
+        if (is_file($file)) {
+            unlink($file);
+        }
+    }
+    if (is_dir($ogTestDirectory)) {
+        foreach (glob($ogTestDirectory . '/*') ?: [] as $file) {
+            if (is_file($file)) {
+                unlink($file);
+            }
+        }
+        rmdir($ogTestDirectory);
+    }
+}
 
 echo "\n$checks Prüfungen, $failures Fehler.\n";
 exit($failures > 0 ? 1 : 0);

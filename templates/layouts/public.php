@@ -1,3 +1,17 @@
+<?php
+$canonicalUrl = $canonicalUrl ?? absolute_url($lang . '/' . $slug);
+$ogTitle = $ogTitle ?? $pageTitle;
+$ogDescription = $ogDescription ?? $metaDescription;
+$ogSiteName = $ogSiteName ?? 'Hess Sailcoaching';
+$ogType = $ogType ?? 'website';
+$ogLocale = $ogLocale ?? ($lang === 'de' ? 'de_DE' : 'en_US');
+$ogLocaleAlternate = $ogLocaleAlternate ?? ($lang === 'de' ? 'en_US' : 'de_DE');
+$ogImage = $ogImage ?? [];
+$twitterImage = $twitterImage ?? $ogImage;
+$twitterSite = $twitterSite ?? '';
+$ogImageUrl = !empty($ogImage['path']) ? absolute_media_url($ogImage['path']) : '';
+$twitterImageUrl = !empty($twitterImage['path']) ? absolute_media_url($twitterImage['path']) : '';
+?>
 <!doctype html>
 <html lang="<?= e($lang) ?>">
 <head>
@@ -5,6 +19,30 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($pageTitle) ?> | Hess Sailcoaching</title>
     <meta name="description" content="<?= e($metaDescription) ?>">
+    <link rel="canonical" href="<?= e($canonicalUrl) ?>">
+    <meta property="og:locale" content="<?= e($ogLocale) ?>">
+    <meta property="og:locale:alternate" content="<?= e($ogLocaleAlternate) ?>">
+    <meta property="og:site_name" content="<?= e($ogSiteName) ?>">
+    <meta property="og:type" content="<?= e($ogType) ?>">
+    <meta property="og:title" content="<?= e($ogTitle) ?>">
+    <meta property="og:description" content="<?= e($ogDescription) ?>">
+    <meta property="og:url" content="<?= e($canonicalUrl) ?>">
+    <?php if ($ogImageUrl !== ''): ?>
+        <meta property="og:image" content="<?= e($ogImageUrl) ?>">
+        <?php if (stripos($ogImageUrl, 'https://') === 0): ?><meta property="og:image:secure_url" content="<?= e($ogImageUrl) ?>"><?php endif; ?>
+        <?php if (!empty($ogImage['width'])): ?><meta property="og:image:width" content="<?= (int) $ogImage['width'] ?>"><?php endif; ?>
+        <?php if (!empty($ogImage['height'])): ?><meta property="og:image:height" content="<?= (int) $ogImage['height'] ?>"><?php endif; ?>
+        <?php if (!empty($ogImage['mime'])): ?><meta property="og:image:type" content="<?= e($ogImage['mime']) ?>"><?php endif; ?>
+        <meta property="og:image:alt" content="<?= e($ogTitle) ?>">
+    <?php endif; ?>
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="<?= e($ogTitle) ?>">
+    <meta name="twitter:description" content="<?= e($ogDescription) ?>">
+    <?php if ($twitterImageUrl !== ''): ?>
+        <meta name="twitter:image" content="<?= e($twitterImageUrl) ?>">
+        <meta name="twitter:image:alt" content="<?= e($ogTitle) ?>">
+    <?php endif; ?>
+    <?php if ($twitterSite !== ''): ?><meta name="twitter:site" content="<?= e($twitterSite) ?>"><?php endif; ?>
     <link rel="icon" href="<?= e(url('favicon.ico')) ?>">
     <link rel="stylesheet" href="<?= e(asset('css/app.css')) ?>">
     <script src="<?= e(asset('js/app.js')) ?>" defer></script>

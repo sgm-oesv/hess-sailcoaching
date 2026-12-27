@@ -40,6 +40,22 @@ if (!$socialRows) {
         <div class="form-field"><input type="file" name="default_header" accept="image/jpeg,image/png,image/webp,image/gif"><small>Wird verwendet, wenn eine Seite in der jeweiligen Sprache kein eigenes Headerbild hat.</small></div>
     </section>
     <section class="form-section">
+        <h2>Open Graph & Social Sharing</h2>
+        <p class="muted">Diese Angaben steuern die Vorschau beim Teilen auf Facebook, LinkedIn, Twitter/X und anderen Plattformen. Seiten mit eigenem Headerbild verwenden dieses Bild bevorzugt.</p>
+        <div class="form-row">
+            <div class="form-field"><label for="og-site-name">Site-Name *</label><input id="og-site-name" type="text" name="og_site_name" value="<?= e($field('og_site_name')) ?>" required maxlength="190"></div>
+            <div class="form-field"><label for="og-default-title">Standard-OG-Titel (Fallback)</label><input id="og-default-title" type="text" name="og_default_title" value="<?= e($field('og_default_title')) ?>" maxlength="255"></div>
+            <div class="form-field"><label for="og-twitter-site">Twitter/X-Name (optional)</label><input id="og-twitter-site" type="text" name="og_twitter_site" value="<?= e($field('og_twitter_site')) ?>" maxlength="16" pattern="@?[A-Za-z0-9_]{1,15}" placeholder="@hess_sail"></div>
+        </div>
+        <div class="form-field"><label for="og-default-description">Standard-OG-Beschreibung (Fallback)</label><textarea id="og-default-description" name="og_default_description" rows="3" maxlength="500"><?= e($field('og_default_description')) ?></textarea></div>
+        <div class="form-field">
+            <label for="og-default-image">Standard-OG-Bild (Fallback)</label>
+            <?php if (!empty($settings['og_default_image'])): ?><img class="current-image" src="<?= e(media_url($settings['og_default_image'])) ?>" alt="Aktuelles Standard-OG-Bild"><?php endif; ?>
+            <input id="og-default-image" type="file" name="og_default_image" accept="image/jpeg,image/png,image/webp,image/gif">
+            <small>Wird verwendet, wenn eine Seite kein eigenes Headerbild hat. Beim Hochladen werden 1200×630- und 1200×675-JPEG-Varianten erzeugt. Dafür wird GD oder Imagick benötigt; ohne beides bleibt das Originalbild als Fallback erhalten.</small>
+        </div>
+    </section>
+    <section class="form-section">
         <h2>Social-Media-Symbole rechts unten</h2>
         <div id="social-rows">
             <?php foreach ($socialRows as $row): ?>

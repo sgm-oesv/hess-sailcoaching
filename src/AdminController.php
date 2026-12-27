@@ -14,6 +14,8 @@ final class AdminController
     private RegistrationService $registrationService;
     private Auth $auth;
     private HtmlSanitizer $sanitizer;
+    private HtmlTidy $htmlTidy;
+    private OpenGraphImageManager $openGraphImages;
     private UploadManager $uploads;
     private string $route = 'admin';
 
@@ -30,6 +32,8 @@ final class AdminController
         );
         $this->auth = new Auth();
         $this->sanitizer = new HtmlSanitizer();
+        $this->htmlTidy = new HtmlTidy();
+        $this->openGraphImages = new OpenGraphImageManager();
         $this->uploads = new UploadManager();
     }
 
@@ -286,17 +290,18 @@ final class AdminController
                     $headerImage = $this->uploads->uploadHeader($file);
                     $newUploads[$language] = $headerImage;
                 }
+                $this->openGraphImages->ensureVariants($headerImage);
                 $translations[$language] = [
                     'title' => $translation['title'],
                     'slug' => $translation['slug'],
                     'header_image' => $headerImage,
-                    'content' => $this->sanitizer->sanitize($translation['content']),
+                    'content' => $this->htmlTidy->tidy($this->sanitizer->sanitize($translation['content'])),
                     'meta_description' => $translation['meta_description'],
                 ];
             }
         } catch (Throwable $exception) {
             foreach ($newUploads as $path) {
-                $this->uploads->deleteHeader($path);
+                $this->deleteImage($path);
             }
             $this->renderPageForm($id, ['upload' => $exception->getMessage()]);
             return;
@@ -306,7 +311,7 @@ final class AdminController
             $savedId = $this->pages->save($form, $translations, $id);
         } catch (Throwable $exception) {
             foreach ($newUploads as $path) {
-                $this->uploads->deleteHeader($path);
+                $this->deleteImage($path);
             }
             error_log($exception->getMessage());
             $message = config('app.env') !== 'production'
@@ -320,7 +325,7 @@ final class AdminController
             $oldImage = $existing['translations'][$language]['header_image'] ?? null;
             $newImage = $translations[$language]['header_image'];
             if (isset($newUploads[$language]) && $oldImage !== $newImage) {
-                $this->uploads->deleteHeader($oldImage);
+                $this->deleteImage($oldImage);
             }
         }
         flash('success', 'Die Seite wurde gespeichert.');
@@ -456,6 +461,12 @@ final class AdminController
         redirect('admin/pages' . ($search !== '' ? '?q=' . rawurlencode($search) : ''));
     }
 
+    private function deleteImage(?string $path): void
+    {
+        $this->openGraphImages->deleteVariants($path);
+        $this->uploads->deleteHeader($path);
+    }
+
     private function deletePage(): void
     {
         $id = (int) ($_POST['id'] ?? 0);
@@ -466,7 +477,7 @@ final class AdminController
         }
         $this->pages->delete($id);
         foreach ($page['translations'] as $translation) {
-            $this->uploads->deleteHeader($translation['header_image'] ?? null);
+            $this->deleteImage($translation['header_image'] ?? null);
         }
         flash('success', 'Die Seite wurde gelöscht. Vorhandene Anmeldungen bleiben gespeichert.');
         redirect('admin/pages');
@@ -565,6 +576,33 @@ final class AdminController
             $errors['recipient'] = 'Bitte geben Sie eine gültige Empfängeradresse ein.';
         }
 
+        $ogSiteName = trim((string) ($_POST['og_site_name'] ?? ''));
+        $ogDefaultTitle = trim((string) ($_POST['og_default_title'] ?? ''));
+        $ogDefaultDescription = trim((string) ($_POST['og_default_description'] ?? ''));
+        $ogTwitterSite = trim((string) ($_POST['og_twitter_site'] ?? ''));
+        if ($ogSiteName === '') {
+            $ogSiteName = 'Hess Sailcoaching';
+        }
+        if (mb_strlen($ogSiteName) > 190) {
+            $errors['og_site_name'] = 'Der Open-Graph-Site-Name darf höchstens 190 Zeichen lang sein.';
+        }
+        if (mb_strlen($ogDefaultTitle) > 255) {
+            $errors['og_default_title'] = 'Der Standard-OG-Titel darf höchstens 255 Zeichen lang sein.';
+        }
+        if (mb_strlen($ogDefaultDescription) > 500) {
+            $errors['og_default_description'] = 'Die Standard-OG-Beschreibung darf höchstens 500 Zeichen lang sein.';
+        }
+        if ($ogTwitterSite !== '') {
+            if (str_starts_with($ogTwitterSite, '@')) {
+                $ogTwitterSite = substr($ogTwitterSite, 1);
+            }
+            if (!preg_match('/^[A-Za-z0-9_]{1,15}$/', $ogTwitterSite)) {
+                $errors['og_twitter_site'] = 'Der Twitter/X-Name darf nur aus maximal 15 Buchstaben, Zahlen oder Unterstrichen bestehen.';
+            } else {
+                $ogTwitterSite = '@' . $ogTwitterSite;
+            }
+        }
+
         $socialLinks = [];
         $platforms = $_POST['social_platform'] ?? [];
         $urls = $_POST['social_url'] ?? [];
@@ -594,24 +632,63 @@ final class AdminController
             'registration_recipient' => $recipient,
             'consent_text_de' => trim((string) ($_POST['consent_text_de'] ?? '')),
             'consent_text_en' => trim((string) ($_POST['consent_text_en'] ?? '')),
+            'og_site_name' => $ogSiteName,
+            'og_default_title' => $ogDefaultTitle,
+            'og_default_description' => $ogDefaultDescription,
+            'og_twitter_site' => $ogTwitterSite,
             'social_links' => json_encode($socialLinks, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
         ];
         $oldDefaultImage = $this->settings->get('default_header_image');
+        $oldOgImage = $this->settings->get('og_default_image');
         $newDefaultImage = null;
-        $file = $_FILES['default_header'] ?? ['error' => UPLOAD_ERR_NO_FILE];
-        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
-            try {
+        $newOgImage = null;
+        try {
+            $file = $_FILES['default_header'] ?? ['error' => UPLOAD_ERR_NO_FILE];
+            if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
                 $newDefaultImage = $this->uploads->uploadHeader($file);
                 $values['default_header_image'] = $newDefaultImage;
-            } catch (Throwable $exception) {
-                $this->renderSettings(['upload' => $exception->getMessage()]);
-                return;
+                $this->openGraphImages->ensureVariants($newDefaultImage);
             }
+
+            $ogFile = $_FILES['og_default_image'] ?? ['error' => UPLOAD_ERR_NO_FILE];
+            if (($ogFile['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                $newOgImage = $this->uploads->uploadHeader($ogFile);
+                $values['og_default_image'] = $newOgImage;
+                $this->openGraphImages->ensureVariants($newOgImage);
+            }
+        } catch (Throwable $exception) {
+            foreach ([$newDefaultImage, $newOgImage] as $newImage) {
+                if ($newImage !== null) {
+                    $this->deleteImage($newImage);
+                }
+            }
+            $this->renderSettings(['upload' => $exception->getMessage()]);
+            return;
         }
 
-        $this->settings->saveMany($values);
-        if ($newDefaultImage !== null && $oldDefaultImage !== $newDefaultImage) {
-            $this->uploads->deleteHeader($oldDefaultImage);
+        try {
+            $this->settings->saveMany($values);
+        } catch (Throwable $exception) {
+            foreach ([$newDefaultImage, $newOgImage] as $newImage) {
+                if ($newImage !== null) {
+                    $this->deleteImage($newImage);
+                }
+            }
+            error_log('Einstellungen konnten nicht gespeichert werden: ' . $exception->getMessage());
+            $this->renderSettings(['save' => 'Die Einstellungen konnten nicht gespeichert werden. Bitte versuchen Sie es erneut.']);
+            return;
+        }
+
+        $currentDefaultImage = $values['default_header_image'] ?? $oldDefaultImage;
+        $currentOgImage = $values['og_default_image'] ?? $oldOgImage;
+        $this->openGraphImages->ensureVariants($currentDefaultImage);
+        $this->openGraphImages->ensureVariants($currentOgImage);
+        $retainedImages = array_filter([$currentDefaultImage, $currentOgImage]);
+        $oldImages = array_unique(array_filter([$oldDefaultImage, $oldOgImage]));
+        foreach ($oldImages as $oldImage) {
+            if (!in_array($oldImage, $retainedImages, true)) {
+                $this->deleteImage($oldImage);
+            }
         }
         flash('success', 'Die Einstellungen wurden gespeichert.');
         redirect('admin/settings');

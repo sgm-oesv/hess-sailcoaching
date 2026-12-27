@@ -57,6 +57,40 @@ function media_url(?string $path): string
     return url($path);
 }
 
+function absolute_url(string $path = ''): string
+{
+    $url = url($path);
+    if (preg_match('#^https?://#i', $url)) {
+        return $url;
+    }
+
+    $base = rtrim((string) config('app.base_url', ''), '/');
+    if (!preg_match('#^https?://#i', $base)) {
+        $host = (string) ($_SERVER['HTTP_HOST'] ?? 'localhost');
+        if (!preg_match('/^[a-z0-9.-]+(?::[0-9]+)?$/i', $host)) {
+            $host = 'localhost';
+        }
+        $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
+        $base = ($secure ? 'https' : 'http') . '://' . $host;
+    }
+
+    return $base . '/' . ltrim($url, '/');
+}
+
+function absolute_media_url(?string $path): string
+{
+    $url = media_url($path);
+    if ($url === '') {
+        return '';
+    }
+    if (preg_match('#^https?://#i', $url)) {
+        return $url;
+    }
+
+    return absolute_url($url);
+}
+
 function redirect(string $path): never
 {
     header('Location: ' . url($path));

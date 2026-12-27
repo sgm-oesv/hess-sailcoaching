@@ -17,6 +17,8 @@ Responsiver Relaunch der öffentlichen Website **hess-sailcoaching.com** als eig
 ## Anforderungen für den Produktivbetrieb
 
 - PHP **8.1 oder neuer** (empfohlen: 8.3) mit `pdo_mysql`, `pdo`, `openssl`, `mbstring`, `dom`, `fileinfo` und `session`.
+- Optional `tidy` für die HTML-Tidy-Erweiterung; ohne sie übernimmt die vorhandene DOM-Verarbeitung die Reparatur.
+- Optional `gd` oder `imagick` für die generierten Open-Graph-Bildvarianten; ohne beide wird das jeweilige Originalbild verwendet.
 - MySQL **8+** oder MariaDB **10.4+**.
 - Composer für `phpmailer/phpmailer`.
 - Apache mit `mod_rewrite` oder eine equivalente Rewrite-Regel.
@@ -47,6 +49,7 @@ Node.js wird **nicht** für die Produktivwebsite benötigt. Es wird nur für opt
 
    ```text
    public/uploads/headers/
+   public/uploads/og/
    storage/logs/
    storage/cache/
    ```
@@ -98,15 +101,21 @@ Die Empfängeradresse für neue Anmeldungen wird im Admin unter **Einstellungen*
 
 - **Mein Profil:** Ein Klick auf den Benutzernamen im Admin-Header öffnet die Profilseite. Name und E-Mail-Adresse sowie optional ein neues Passwort können dort direkt gespeichert werden; ein leeres Passwortfeld lässt das bisherige Passwort unverändert. Die Aktion verwendet den vorhandenen Login und CSRF-Schutz, ohne separates Bestätigungsfenster.
 - **Seiten:** neue Seiten/Veranstaltungen anlegen, Hierarchie und Menüposition pflegen und DE/EN-Inhalte getrennt bearbeiten. Parent-Dropdown und Admin-Liste zeigen untergeordnete Seiten eingerückt unter ihrer Elternseite. Die Liste zeigt den deutschen Titel mit kursivem englischem Titel darunter, keine Slugs und kompakte Symbolaktionen. Das Auge-Symbol blendet eine Seite direkt ein oder aus; ausgeblendete Zeilen werden grau dargestellt. Über Auf-/Ab-Pfeile lassen sich Seiten innerhalb ihrer Geschwisterebene sortieren; an der ersten beziehungsweise letzten Position entfällt der jeweilige Pfeil. Der Checkbox-Status im Bearbeitungsformular bleibt ebenfalls verfügbar.
-- **Editor:** Seiteninhalte und Footer DE/EN haben einen einfachen Rich-Text-Editor mit Fett, Kursiv, Links, geordneten/ungeordneten Listen und einfachen Tabellen; die Formatierungsleiste bleibt beim Scrollen unterhalb des Admin-Headers sichtbar; ohne JavaScript bleibt das HTML-Textarea nutzbar. Datumsfelder, Ort und die Anmeldeoption erscheinen nur bei einer **Veranstaltungsseite** und werden beim Speichern einer Inhaltsseite serverseitig verworfen.
+- **Editor:** Seiteninhalte und Footer DE/EN haben einen einfachen Rich-Text-Editor mit Fett, Kursiv, Links, geordneten/ungeordneten Listen und einfachen Tabellen; die Formatierungsleiste bleibt beim Scrollen unterhalb des Admin-Headers sichtbar; ohne JavaScript bleibt das HTML-Textarea nutzbar. Datumsfelder, Ort und die Anmeldeoption erscheinen nur bei einer **Veranstaltungsseite** und werden beim Speichern einer Inhaltsseite serverseitig verworfen. Seiteninhalte werden beim Speichern zuerst mit der Allowlist bereinigt und danach mit PHP Tidy beziehungsweise dem DOM-Fallback repariert und formatiert.
 - **Admin-Suche:** Die Seitenliste filtert über das Suchfeld nach DE/EN-Titel, Slug, Seitentyp, Ort und Status.
 - **Teilnahmehinweise:** Der Button **„HG:orange“** im Seiteninhalt-Editor rahmt den aktuellen Absatz mit `class="participation-guidelines"` ein und entfernt die Markierung bei erneuter Auswahl.
-- **Headerbilder:** pro Sprachversion hochladen; JPEG, PNG, WebP und GIF bis 5 MB. Dateiname und MIME-Typ werden serverseitig geprüft.
+- **Headerbilder:** pro Sprachversion hochladen; JPEG, PNG, WebP und GIF bis 5 MB. Dateiname und MIME-Typ werden serverseitig geprüft. Für Social Sharing werden nach Möglichkeit JPEG-Varianten mit **1200×630** (Open Graph) und **1200×675** (Twitter/X) erzeugt.
 - **Anmeldemaske:** bei einer Veranstaltung die Checkbox **„Anmeldeformular auf dieser Seite anzeigen“** aktivieren.
-- **Einstellungen:** Footer, Einwilligungstext, Standard-Header, Anmelde-Empfänger und Social-Media-Linkliste ändern.
+- **Einstellungen:** Footer, Einwilligungstext, Standard-Header, Anmelde-Empfänger und Social-Media-Linkliste ändern. Der Bereich **Open Graph & Social Sharing** enthält Site-Name, Standard-Titel, Standard-Beschreibung, optionalen Twitter/X-Namen und ein Standard-OG-Bild.
 - **Anmeldungen:** suchen/filtern, Details lesen, CSV exportieren und bei einem Mailfehler erneut senden.
 
 Redaktionelles HTML wird mit einer Allowlist bereinigt. Skripte, Event-Handler, iframes und gefährliche URL-Schemata werden entfernt.
+
+### Open Graph und Social Sharing
+
+Die öffentlichen Seiten geben kanonische URLs sowie Open-Graph- und Twitter/X-Meta-Tags aus. Die Bildauswahl folgt dieser Reihenfolge: **Headerbild der Seite → Standard-OG-Bild → Standard-Headerbild → Logo**. Fehlende oder ungültige lokale Bilder werden übersprungen. Externe HTTP(S)-Bilder werden nicht vom Server geladen.
+
+Lokale Bilder werden bei Bedarf unter `public/uploads/og/` als zentriert zugeschnittene JPEG-Dateien mit 1200×630 beziehungsweise 1200×675 Pixeln erzeugt. Dafür wird GD oder Imagick verwendet; ist keins davon verfügbar oder schlägt die Verarbeitung fehl, bleibt das Originalbild mit seinen tatsächlichen Abmessungen als Fallback erhalten. Die generierten Dateien sind keine Datenbankänderungen und können bei Bedarf neu erzeugt werden.
 
 ## Tests
 
@@ -117,7 +126,7 @@ php tests/lint.php
 php tests/run.php
 ```
 
-`tests/run.php` verwendet eine separate SQLite-Testdatenbank und den `array`-Mailtransport. Dafür wird lokal `pdo_sqlite` benötigt; produktiv bleibt MySQL die Ziel-Datenbank.
+`tests/run.php` verwendet eine separate SQLite-Testdatenbank und den `array`-Mailtransport. Dafür wird lokal `pdo_sqlite` benötigt; produktiv bleibt MySQL die Ziel-Datenbank. Die Tests decken auch HTML-Tidy, die OG-Bildgenerierung und -Fallbacks, Meta-Tags sowie die Bereinigung eigener temporärer Testdateien ab.
 
 ### Content und Assets
 
@@ -136,17 +145,17 @@ node tests/http.mjs
 node tests/http-content.mjs
 ```
 
-Die HTTP-Tests sichern eine vorhandene `.env` und stellen sie danach wieder her. Sie decken unter anderem Login, CSRF, DE/EN-Seiten, Registrierung, beide E-Mail-Wege, Admin-Einstellungen, Seiten speichern, CSV-Export und den echten multipart-Header-Upload ab. E-Mails werden dabei nur protokolliert.
+Die HTTP-Tests sichern eine vorhandene `.env` und stellen sie danach wieder her. Sie decken unter anderem Login, CSRF, DE/EN-Seiten, Registrierung, beide E-Mail-Wege, Admin-Einstellungen einschließlich OG-Validierung, Seiten speichern, CSV-Export, Meta-Tags und den echten multipart-Header-Upload ab. E-Mails werden dabei nur protokolliert. Vorhandene OG-Dateien werden gesichert; nur von den Tests neu erzeugte Varianten werden entfernt.
 
 ### Lokaler Stand dieser Umsetzung
 
-- PHP-Syntaxprüfung und Fachlogik mit SQLite erfolgreich.
-- HTTP-Tests mit Fixture-Inhalten erfolgreich.
-- Content-Prüfungen für 19 Seiten, 38 Sprachversionen und 58 Assets erfolgreich.
-- HTTP-Tests mit den Originalinhalten einschließlich Admin-Speicherungen und Header-Upload erfolgreich.
-- Lokale Preview für Startseite, CSS, Logo und Veranstaltungsseite mit HTTP 200 geprüft.
+- PHP-Syntaxprüfung: **49 Dateien, 0 Fehler**.
+- Fachlogik mit SQLite einschließlich HTML-Tidy und Open Graph: **50 Prüfungen, 0 Fehler**.
+- HTTP-Abläufe: **17 Fixture- und 90 Content-Prüfungen, 0 Fehler**.
+- Content und Assets: **20 Prüfungen, 0 Fehler** für 19 Seiten, 38 Sprachversionen und 58 Assets.
+- Editor-JavaScript: **11 Prüfungen, 0 Fehler**; `git diff --check` ohne Fehler.
 
-**Nicht lokal verifiziert:** ein echter MySQL-Server und ein echter SMTP-Versand. Das MySQL-Schema und die PDO-Konfiguration sind für das Zielhosting vorhanden; Migration und SMTP müssen dort mit den realen Zugangsdaten abgenommen werden.
+**Nicht lokal verifiziert:** ein echter MySQL-Server, ein echter SMTP-Versand sowie ein Browser-/Produktivtest. Das MySQL-Schema und die PDO-Konfiguration sind für das Zielhosting vorhanden; Migration und SMTP müssen dort mit den realen Zugangsdaten abgenommen werden.
 
 ## Optionaler erneuter Content-Import
 
