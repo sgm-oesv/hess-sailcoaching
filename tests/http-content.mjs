@@ -321,6 +321,59 @@ try {
   response = await loginAdmin('admin@example.com', 'test-password-123');
   check(response.httpStatusCode === 302, 'Ursprünglicher Admin-Zugang bleibt unverändert', `${response.httpStatusCode} ${response.errors}`);
 
+  const saveProfile = (csrfToken, name, email, password = '') => request('/index.php?route=admin/profile', post(new URLSearchParams({
+    csrf_token: csrfToken, name, email, password,
+  })));
+
+  response = await request('/index.php?route=admin/profile');
+  const profileCsrf = token(response.text);
+  check(response.httpStatusCode === 200 && response.text.includes('class="admin-user-name"')
+    && response.text.includes('name="name"') && response.text.includes('name="email"')
+    && response.text.includes('name="password"') && response.text.includes('value="Test Admin"'),
+  'Benutzername öffnet die Profilseite mit allen Bearbeitungsfeldern', `${response.httpStatusCode} ${response.errors}`);
+  check(!response.text.includes('name="password_confirm"') && !response.text.includes('data-confirm'),
+    'Profilbearbeitung erfolgt ohne separates Bestätigungsfeld');
+
+  response = await saveProfile('', 'Profile Admin', 'profile@example.com');
+  check(response.httpStatusCode === 419, 'Profiländerung ohne CSRF-Token wird abgelehnt');
+
+  response = await saveProfile(profileCsrf, 'Profile Admin', 'profile@example.com');
+  check(response.httpStatusCode === 302 && (response.headers.location?.[0] ?? '').includes('admin/profile'),
+    'Name und E-Mail werden direkt gespeichert', `${response.httpStatusCode} ${response.errors}`);
+  response = await request('/index.php?route=admin/profile');
+  check(response.text.includes('value="Profile Admin"') && response.text.includes('value="profile@example.com"')
+    && response.text.includes('Ihr Profil wurde aktualisiert.'),
+  'Profilseite zeigt die gespeicherten Daten und Erfolgsmeldung');
+
+  await logoutAdmin();
+  response = await loginAdmin('profile@example.com', 'test-password-123');
+  check(response.httpStatusCode === 302, 'Leeres Passwortfeld erhält das bisherige Passwort', `${response.httpStatusCode} ${response.errors}`);
+
+  response = await request('/index.php?route=admin/profile');
+  const passwordCsrf = token(response.text);
+  response = await saveProfile(passwordCsrf, 'Profile Admin', 'profile@example.com', 'new-profile-password-123');
+  check(response.httpStatusCode === 302, 'Neues Passwort wird direkt gespeichert', `${response.httpStatusCode} ${response.errors}`);
+  await logoutAdmin();
+  response = await loginAdmin('profile@example.com', 'new-profile-password-123');
+  check(response.httpStatusCode === 302, 'Login mit neuer E-Mail und neuem Passwort funktioniert', `${response.httpStatusCode} ${response.errors}`);
+
+  await logoutAdmin();
+  response = await loginAdmin('profile@example.com', 'test-password-123');
+  check(response.httpStatusCode !== 302 && response.text.includes('E-Mail-Adresse oder Passwort ist falsch'),
+    'Das alte Passwort wird nach der Änderung abgelehnt');
+
+  response = await loginAdmin('profile@example.com', 'new-profile-password-123');
+  check(response.httpStatusCode === 302, 'Profil-Admin kann für die Dublettenprüfung wieder anmelden');
+  response = await request('/index.php?route=admin/profile');
+  const duplicateProfileCsrf = token(response.text);
+  response = await saveProfile(duplicateProfileCsrf, 'Profile Admin', 'second@example.com');
+  check(response.text.includes('Diese E-Mail-Adresse wird bereits von einem anderen Admin-Benutzer verwendet')
+    && response.text.includes('value="second@example.com"'),
+  'Doppelte E-Mail-Adresse wird mit Formularfehler abgelehnt');
+  response = await request('/index.php?route=admin/profile');
+  check(response.text.includes('value="profile@example.com"'),
+    'Fehlerhafte Profiländerung lässt die gespeicherte E-Mail unverändert');
+
   response = await request('/setup.php', post(new URLSearchParams({ setup_token: setupToken, action: 'disable' })));
   check(response.httpStatusCode === 200 && response.text.includes('Setup ist deaktiviert'),
     'Setup kann nach allen Admin-Anlagen deaktiviert werden', `${response.httpStatusCode} ${response.errors}`);

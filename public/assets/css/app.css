@@ -241,6 +241,8 @@ p { margin-top: 0; }
 .admin-nav-link { padding: 0.5rem 0.65rem; color: #d7edf3; border-radius: 6px; text-decoration: none; font-size: 0.9rem; }
 .admin-nav-link:hover, .admin-nav-link.active { color: white; background: rgba(255, 255, 255, 0.12); }
 .admin-user { display: flex; align-items: center; gap: 0.65rem; margin-left: auto; font-size: 0.86rem; }
+.admin-user-name { color: inherit; font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
+.admin-user-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .admin-user form { margin: 0; }
 .admin-user .button-secondary { padding: 0.45rem 0.65rem; color: white; border-color: rgba(255, 255, 255, 0.35); font-size: 0.82rem; }
 .admin-main { padding: 2rem 1.5rem 3rem; }

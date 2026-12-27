@@ -89,6 +89,76 @@ final class Auth
         return (int) $this->db->lastInsertId();
     }
 
+    public function updateProfile(int $id, string $name, string $email, ?string $password = null): array
+    {
+        $name = trim($name);
+        $email = mb_strtolower(trim($email));
+        if ($id <= 0) {
+            throw new \InvalidArgumentException('Der Admin-Benutzer wurde nicht gefunden.');
+        }
+        if ($name === '') {
+            throw new \InvalidArgumentException('Bitte geben Sie einen Namen ein.');
+        }
+        if (mb_strlen($name) > 190) {
+            throw new \InvalidArgumentException('Der Name darf höchstens 190 Zeichen lang sein.');
+        }
+        if (mb_strlen($email) > 190 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            throw new \InvalidArgumentException('Ungültige E-Mail-Adresse.');
+        }
+
+        $changePassword = $password !== null && $password !== '';
+        if ($changePassword && strlen($password) < 12) {
+            throw new \InvalidArgumentException('Das neue Passwort muss mindestens 12 Zeichen lang sein.');
+        }
+
+        $statement = $this->db->prepare('SELECT id FROM admin_users WHERE email = ? AND id <> ? LIMIT 1');
+        $statement->execute([$email, $id]);
+        if ($statement->fetchColumn() !== false) {
+            throw new \InvalidArgumentException('Diese E-Mail-Adresse wird bereits von einem anderen Admin-Benutzer verwendet.');
+        }
+
+        $sql = 'UPDATE admin_users SET name = ?, email = ?';
+        $parameters = [$name, $email];
+        if ($changePassword) {
+            $sql .= ', password_hash = ?';
+            $parameters[] = password_hash($password, PASSWORD_DEFAULT);
+        }
+        $sql .= ' WHERE id = ?';
+        $parameters[] = $id;
+
+        try {
+            $statement = $this->db->prepare($sql);
+            $statement->execute($parameters);
+        } catch (\PDOException $exception) {
+            if (in_array((string) $exception->getCode(), ['19', '23000'], true)) {
+                throw new \InvalidArgumentException('Diese E-Mail-Adresse wird bereits von einem anderen Admin-Benutzer verwendet.', 0, $exception);
+            }
+            throw $exception;
+        }
+
+        $statement = $this->db->prepare('SELECT id, name, email FROM admin_users WHERE id = ? LIMIT 1');
+        $statement->execute([$id]);
+        $user = $statement->fetch();
+        if (!$user) {
+            throw new \RuntimeException('Der Admin-Benutzer wurde nicht gefunden.');
+        }
+
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            if ($changePassword) {
+                session_regenerate_id(true);
+            }
+            $_SESSION['admin_id'] = (int) $user['id'];
+            $_SESSION['admin_name'] = $user['name'];
+            $_SESSION['admin_email'] = $user['email'];
+        }
+
+        return [
+            'id' => (int) $user['id'],
+            'name' => (string) $user['name'],
+            'email' => (string) $user['email'],
+        ];
+    }
+
     private function isLocked(string $ipHash): bool
     {
         $statement = $this->db->prepare(

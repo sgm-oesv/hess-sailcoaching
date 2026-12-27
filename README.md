@@ -96,6 +96,7 @@ Die Empfängeradresse für neue Anmeldungen wird im Admin unter **Einstellungen*
 
 ## Admin-Bedienung
 
+- **Mein Profil:** Ein Klick auf den Benutzernamen im Admin-Header öffnet die Profilseite. Name und E-Mail-Adresse sowie optional ein neues Passwort können dort direkt gespeichert werden; ein leeres Passwortfeld lässt das bisherige Passwort unverändert. Die Aktion verwendet den vorhandenen Login und CSRF-Schutz, ohne separates Bestätigungsfenster.
 - **Seiten:** neue Seiten/Veranstaltungen anlegen, Hierarchie und Menüposition pflegen und DE/EN-Inhalte getrennt bearbeiten. Das Auge-Symbol in der Seitenliste blendet eine Seite direkt ein oder aus; ausgeblendete Zeilen werden grau dargestellt. Der vorhandene Checkbox-Status im Bearbeitungsformular bleibt ebenfalls verfügbar.
 - **Editor:** Seiteninhalte und Footer DE/EN haben einen einfachen Rich-Text-Editor mit Fett, Kursiv, Links, geordneten/ungeordneten Listen und einfachen Tabellen; die Formatierungsleiste bleibt beim Scrollen unterhalb des Admin-Headers sichtbar; ohne JavaScript bleibt das HTML-Textarea nutzbar. Datumsfelder, Ort und die Anmeldeoption erscheinen nur bei einer **Veranstaltungsseite** und werden beim Speichern einer Inhaltsseite serverseitig verworfen.
 - **Admin-Suche:** Die Seitenliste filtert über das Suchfeld nach DE/EN-Titel, Slug, Seitentyp, Ort und Status.

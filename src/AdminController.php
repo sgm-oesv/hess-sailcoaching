@@ -58,6 +58,14 @@ final class AdminController
             case 'admin':
                 $this->dashboard();
                 return;
+            case 'admin/profile':
+                if (is_post()) {
+                    require_csrf();
+                    $this->saveProfile();
+                    return;
+                }
+                $this->renderProfile();
+                return;
             case 'admin/pages':
                 $search = isset($_GET['q']) && is_string($_GET['q']) ? trim($_GET['q']) : '';
                 $search = mb_substr($search, 0, 190);
@@ -137,6 +145,43 @@ final class AdminController
             default:
                 $this->notFound();
         }
+    }
+
+    private function renderProfile(array $errors = [], ?array $input = null): void
+    {
+        $user = $this->auth->user();
+        $input ??= [
+            'name' => $user['name'],
+            'email' => $user['email'],
+        ];
+        $this->renderAdmin('admin/profile', [
+            'pageTitle' => 'Mein Profil',
+            'profile' => $input,
+            'errors' => $errors,
+        ]);
+    }
+
+    private function saveProfile(): void
+    {
+        $input = [
+            'name' => isset($_POST['name']) && is_string($_POST['name']) ? trim($_POST['name']) : '',
+            'email' => isset($_POST['email']) && is_string($_POST['email']) ? trim($_POST['email']) : '',
+        ];
+        $password = isset($_POST['password']) && is_string($_POST['password']) ? $_POST['password'] : '';
+
+        try {
+            $this->auth->updateProfile($this->auth->user()['id'], $input['name'], $input['email'], $password);
+        } catch (\InvalidArgumentException $exception) {
+            $this->renderProfile([$exception->getMessage()], $input);
+            return;
+        } catch (Throwable $exception) {
+            error_log('Profil konnte nicht aktualisiert werden: ' . $exception->getMessage());
+            $this->renderProfile(['Die Änderungen konnten nicht gespeichert werden. Bitte versuchen Sie es erneut.'], $input);
+            return;
+        }
+
+        flash('success', 'Ihr Profil wurde aktualisiert.');
+        redirect('admin/profile');
     }
 
     private function login(): void

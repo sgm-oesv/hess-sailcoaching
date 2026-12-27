@@ -20,7 +20,7 @@
             <a class="admin-nav-link" href="<?= e(url('de/home')) ?>" target="_blank" rel="noopener">Website ↗</a>
         </nav>
         <div class="admin-user">
-            <span><?= e($adminUser['name']) ?></span>
+            <a class="admin-user-name" href="<?= e(url('admin/profile')) ?>" title="Mein Profil bearbeiten"><?= e($adminUser['name']) ?></a>
             <form method="post" action="<?= e(url('admin/logout')) ?>">
                 <?= csrf_field() ?>
                 <button class="button-secondary" type="submit">Abmelden</button>
