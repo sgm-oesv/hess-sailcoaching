@@ -73,6 +73,55 @@ final class PageRepository
         return $pages;
     }
 
+    public function allAdminTree(): array
+    {
+        $pages = $this->allAdmin();
+        $children = [];
+        foreach ($pages as $page) {
+            $children[(int) ($page['parent_id'] ?? 0)][] = $page;
+        }
+
+        foreach ($children as &$siblings) {
+            $siblingCount = count($siblings);
+            foreach ($siblings as $index => &$page) {
+                $page['sort_up'] = $index > 0;
+                $page['sort_down'] = $index < $siblingCount - 1;
+            }
+            unset($page);
+        }
+        unset($siblings);
+
+        $result = [];
+        $visited = [];
+        $visit = function (int $parentId, int $depth) use (&$visit, &$result, &$visited, $children): void {
+            foreach ($children[$parentId] ?? [] as $page) {
+                $id = (int) $page['id'];
+                if (isset($visited[$id])) {
+                    continue;
+                }
+                $visited[$id] = true;
+                $page['depth'] = $depth;
+                $result[] = $page;
+                $visit($id, $depth + 1);
+            }
+        };
+
+        $visit(0, 0);
+        // Verwaiste oder beschädigte Hierarchien sollen nicht aus der Admin-Liste verschwinden.
+        foreach ($pages as $page) {
+            $id = (int) $page['id'];
+            if (isset($visited[$id])) {
+                continue;
+            }
+            $visited[$id] = true;
+            $page['depth'] = 0;
+            $result[] = $page;
+            $visit($id, 1);
+        }
+
+        return $result;
+    }
+
     public function menu(string $language): array
     {
         $statement = $this->db->prepare(
@@ -201,6 +250,60 @@ final class PageRepository
 
             $this->db->commit();
             return $id;
+        } catch (\Throwable $exception) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    public function move(int $id, string $direction): ?bool
+    {
+        if (!in_array($direction, ['up', 'down'], true)) {
+            throw new \InvalidArgumentException('Ungültige Sortierrichtung.');
+        }
+
+        $this->db->beginTransaction();
+        try {
+            $statement = $this->db->prepare('SELECT * FROM pages WHERE id = ?');
+            $statement->execute([$id]);
+            $page = $statement->fetch();
+            if (!$page) {
+                $this->db->commit();
+                return null;
+            }
+
+            $parentId = $page['parent_id'] !== null ? (int) $page['parent_id'] : null;
+            $parentWhere = $parentId === null ? 'parent_id IS NULL' : 'parent_id = ?';
+            $parameters = $parentId === null ? [] : [$parentId];
+            $statement = $this->db->prepare(
+                "SELECT id, position, updated_at FROM pages WHERE $parentWhere ORDER BY position ASC, id ASC"
+            );
+            $statement->execute($parameters);
+            $siblings = $statement->fetchAll();
+            $ids = array_map(static fn (array $sibling): int => (int) $sibling['id'], $siblings);
+            $index = array_search($id, $ids, true);
+            if ($index === false) {
+                $this->db->commit();
+                return null;
+            }
+
+            $target = $index + ($direction === 'up' ? -1 : 1);
+            if (!array_key_exists($target, $siblings)) {
+                $this->db->commit();
+                return false;
+            }
+
+            [$siblings[$index], $siblings[$target]] = [$siblings[$target], $siblings[$index]];
+            $update = $this->db->prepare('UPDATE pages SET position = ?, updated_at = ? WHERE id = ?');
+            foreach ($siblings as $position => $sibling) {
+                // Die Positionswerte werden normalisiert; der redaktionelle Zeitstempel bleibt erhalten.
+                $update->execute([$position + 1, $sibling['updated_at'], $sibling['id']]);
+            }
+
+            $this->db->commit();
+            return true;
         } catch (\Throwable $exception) {
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();

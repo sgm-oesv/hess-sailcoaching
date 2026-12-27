@@ -69,7 +69,7 @@ final class AdminController
             case 'admin/pages':
                 $search = isset($_GET['q']) && is_string($_GET['q']) ? trim($_GET['q']) : '';
                 $search = mb_substr($search, 0, 190);
-                $pages = $this->pages->allAdmin();
+                $pages = $this->pages->allAdminTree();
                 if ($search !== '') {
                     $pages = array_values(array_filter(
                         $pages,
@@ -116,6 +116,14 @@ final class AdminController
                 }
                 require_csrf();
                 $this->changePageVisibility();
+                return;
+            case 'admin/pages/move':
+                if (!is_post()) {
+                    $this->methodNotAllowed();
+                    return;
+                }
+                require_csrf();
+                $this->movePage();
                 return;
             case 'admin/registrations':
                 $this->listRegistrations();
@@ -235,7 +243,7 @@ final class AdminController
         $input = is_post() ? $_POST : null;
         $form = $this->pageFormFromInput($existing, $input);
         $parents = array_values(array_filter(
-            $this->pages->allAdmin(),
+            $this->pages->allAdminTree(),
             static fn (array $page): bool => $id === null || (int) $page['id'] !== $id
         ));
 
@@ -416,6 +424,32 @@ final class AdminController
         }
 
         flash('success', $published === '1' ? 'Die Seite wurde eingeblendet.' : 'Die Seite wurde ausgeblendet.');
+        $search = isset($_POST['q']) && is_string($_POST['q'])
+            ? mb_substr(trim($_POST['q']), 0, 190)
+            : '';
+        redirect('admin/pages' . ($search !== '' ? '?q=' . rawurlencode($search) : ''));
+    }
+
+    private function movePage(): void
+    {
+        $id = isset($_POST['id']) && is_string($_POST['id']) ? (int) $_POST['id'] : 0;
+        $direction = isset($_POST['direction']) && is_string($_POST['direction']) ? $_POST['direction'] : '';
+        if ($id <= 0 || !in_array($direction, ['up', 'down'], true)) {
+            $this->notFound();
+            return;
+        }
+
+        $result = $this->pages->move($id, $direction);
+        if ($result === null) {
+            $this->notFound();
+            return;
+        }
+        if ($result) {
+            flash('success', 'Die Reihenfolge wurde aktualisiert.');
+        } else {
+            flash('error', 'Die Seite ist bereits an der ersten oder letzten Stelle ihrer Ebene.');
+        }
+
         $search = isset($_POST['q']) && is_string($_POST['q'])
             ? mb_substr(trim($_POST['q']), 0, 190)
             : '';

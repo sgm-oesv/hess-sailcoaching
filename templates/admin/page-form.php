@@ -12,7 +12,17 @@
         <h2>Grunddaten</h2>
         <div class="form-row">
             <div class="form-field"><label for="page-type">Typ</label><select id="page-type" name="page_type"><option value="page"<?= selected($form['page_type'], 'page') ?>>Inhaltsseite</option><option value="event"<?= selected($form['page_type'], 'event') ?>>Veranstaltungsseite</option></select></div>
-            <div class="form-field"><label for="parent-id">Übergeordnete Seite</label><select id="parent-id" name="parent_id"><option value="">Keine</option><?php foreach ($parents as $parent): ?><?php $title = $parent['translations']['de']['title'] ?? $parent['translations']['en']['title'] ?? ('#' . $parent['id']); ?><option value="<?= (int) $parent['id'] ?>"<?= selected($form['parent_id'], $parent['id']) ?>><?= e($title) ?></option><?php endforeach; ?></select></div>
+            <div class="form-field">
+                <label for="parent-id">Übergeordnete Seite</label>
+                <select id="parent-id" name="parent_id">
+                    <option value="">Keine</option>
+                    <?php foreach ($parents as $parent): ?>
+                        <?php $title = $parent['translations']['de']['title'] ?? $parent['translations']['en']['title'] ?? ('#' . $parent['id']); ?>
+                        <?php $depth = (int) ($parent['depth'] ?? 0); $label = str_repeat("\u{00A0}\u{00A0}", $depth) . ($depth > 0 ? '↳ ' : '') . $title; ?>
+                        <option value="<?= (int) $parent['id'] ?>" data-depth="<?= $depth ?>"<?= selected($form['parent_id'], $parent['id']) ?>><?= e($label) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
             <div class="form-field"><label for="position">Position</label><input id="position" type="number" name="position" value="<?= e($form['position']) ?>" min="0"></div>
         </div>
         <div class="form-row">

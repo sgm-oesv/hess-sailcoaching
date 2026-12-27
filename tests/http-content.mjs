@@ -82,7 +82,7 @@ try {
   check(response.text.includes('Ausschreibung Palamos 15. Nov. 2026'), 'Aktuelle Veranstaltung erscheint auf der Startseite');
 
   response = await request('/index.php?route=de/training');
-  check(response.httpStatusCode === 200 && response.text.includes('Foilingcamps Palamos') && response.text.includes('Foilingcamps Gardasee'), 'Trainingsseite zeigt ihre Unterseiten');
+  check(response.httpStatusCode === 200 && response.text.includes('Foilingcamps Palamos mit Skeeta und Onefly') && response.text.includes('Foilingcamps Gardasee'), 'Trainingsseite zeigt ihre Unterseiten');
 
   const eventRoute = `en/${ids.event_en_slug}`;
   response = await request(`/index.php?route=${eventRoute}`);
@@ -220,6 +220,74 @@ try {
     && response.text.includes('name="location" value="Testort"')
     && response.text.includes('name="show_registration" value="1" checked');
   check(preservedEventValues, 'Veranstaltungswerte und Anmeldeoption bleiben beim Speichern erhalten');
+
+  const rowForTitle = (html, title) => html.split('<tr').slice(1)
+    .map((row) => `<tr${row.split('</tr>')[0]}</tr>`)
+    .find((row) => row.includes(`<strong>${title}</strong>`)) ?? '';
+  const pageIdForTitle = (html, title) => {
+    const row = rowForTitle(html, title);
+    const marker = 'data-page-id="';
+    const start = row.indexOf(marker);
+    if (start < 0) return '';
+    const end = row.indexOf('"', start + marker.length);
+    return end < 0 ? '' : row.slice(start + marker.length, end);
+  };
+  const titlePosition = (html, title) => html.indexOf(`<strong>${title}</strong>`);
+  const movePage = (id, direction, csrfToken) => request('/index.php?route=admin/pages/move', post(new URLSearchParams({
+    csrf_token: csrfToken, id, direction, q: '',
+  })));
+
+  response = await request('/index.php?route=admin/pages');
+  const trainingRow = rowForTitle(response.text, 'Training');
+  const palamosRow = rowForTitle(response.text, 'Foilingcamps Palamos mit Skeeta und Onefly');
+  const gardaseeRow = rowForTitle(response.text, 'Foilingcamps Gardasee');
+  const skeetaRow = rowForTitle(response.text, 'SKEETA Events 2026 mit HessSailcoaching');
+  const palamosId = pageIdForTitle(response.text, 'Foilingcamps Palamos mit Skeeta und Onefly');
+  const gardaseeId = pageIdForTitle(response.text, 'Foilingcamps Gardasee');
+  check(response.httpStatusCode === 200 && trainingRow.includes('data-depth="0"')
+    && palamosRow.includes('data-depth="1"') && gardaseeRow.includes('data-depth="1"')
+    && skeetaRow.includes('data-depth="1"') && Boolean(palamosId) && Boolean(gardaseeId),
+  'Admin-Liste bildet die Seitenhierarchie mit Einrückungstiefen ab');
+  check(titlePosition(response.text, 'Training') >= 0
+    && titlePosition(response.text, 'Training') < titlePosition(response.text, 'Foilingcamps Palamos mit Skeeta und Onefly')
+    && titlePosition(response.text, 'Foilingcamps Palamos mit Skeeta und Onefly') < titlePosition(response.text, 'Foilingcamps Gardasee')
+    && titlePosition(response.text, 'Foilingcamps Gardasee') < titlePosition(response.text, 'SKEETA Events 2026 mit HessSailcoaching'),
+  'Unterseiten stehen in der richtigen Reihenfolge unter ihrer Elternseite');
+  check(!palamosRow.includes('name="direction" value="up"')
+    && palamosRow.includes('name="direction" value="down"')
+    && gardaseeRow.includes('name="direction" value="up"')
+    && gardaseeRow.includes('name="direction" value="down"')
+    && skeetaRow.includes('name="direction" value="up"')
+    && !skeetaRow.includes('name="direction" value="down"'),
+  'Sortierpfeile fehlen an der ersten und letzten Geschwisterposition');
+  check(!response.text.includes(ids.event_en_slug) && !response.text.includes('<th>Titel EN</th>')
+    && response.text.includes('<em class="page-title-en">'),
+  'Slugs sind ausgeblendet und der englische Titel steht kursiv unter dem deutschen');
+  check(response.text.includes('class="status-icons"') && response.text.includes('icon-button edit-button')
+    && response.text.includes('icon-button delete-button'),
+  'Status und Bearbeiten/Löschen verwenden kompakte nebeneinanderliegende Symbole');
+
+  response = await request(`/index.php?route=admin/pages/edit&id=${ids.home_id}`);
+  check(response.text.includes('data-depth="1"') && response.text.includes('↳'),
+    'Parent-Dropdown rückt untergeordnete Seiten sichtbar ein');
+
+  response = await movePage(gardaseeId, 'up', '');
+  check(response.httpStatusCode === 419, 'Sortierung ohne CSRF-Token wird abgelehnt');
+  response = await request('/index.php?route=admin/pages');
+  const moveCsrf = token(response.text);
+  response = await movePage(gardaseeId, 'up', moveCsrf);
+  check(response.httpStatusCode === 302, 'Unterseite kann innerhalb ihrer Ebene nach oben verschoben werden', `${response.httpStatusCode} ${response.errors}`);
+  response = await request('/index.php?route=admin/pages');
+  check(titlePosition(response.text, 'Foilingcamps Gardasee') < titlePosition(response.text, 'Foilingcamps Palamos mit Skeeta und Onefly')
+    && titlePosition(response.text, 'Training') < titlePosition(response.text, 'Foilingcamps Gardasee'),
+  'Verschieben verändert nur die Geschwisterreihenfolge und erhält die Hierarchie');
+  const restoreCsrf = token(response.text);
+  response = await movePage(gardaseeId, 'down', restoreCsrf);
+  check(response.httpStatusCode === 302, 'Verschieben kann direkt wieder rückgängig gemacht werden', `${response.httpStatusCode} ${response.errors}`);
+  response = await request('/index.php?route=admin/pages');
+  check(titlePosition(response.text, 'Foilingcamps Palamos mit Skeeta und Onefly') < titlePosition(response.text, 'Foilingcamps Gardasee')
+    && titlePosition(response.text, 'Foilingcamps Gardasee') < titlePosition(response.text, 'SKEETA Events 2026 mit HessSailcoaching'),
+  'Ausgangsreihenfolge der Unterseiten ist nach dem Rückverschieben wiederhergestellt');
 
   const rowForEvent = (html) => html.split('<tr').slice(1)
     .map((row) => `<tr${row.split('</tr>')[0]}</tr>`)

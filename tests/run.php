@@ -79,6 +79,39 @@ $check(count($pages->menu('de')) === 2, 'Navigation gelesen');
 $check(count($pages->upcomingEvents('en')) === 1, 'Kommende Veranstaltung gefunden');
 $check($pages->slugExists('de', 'home', null), 'Doppelte Slugs erkannt');
 
+$saveSortPage = static function (string $title, string $slug, ?int $parentId, int $position) use ($pages): int {
+    return $pages->save([
+        'page_type' => 'page', 'parent_id' => $parentId, 'position' => $position,
+        'is_published' => 0, 'show_in_menu' => 0, 'show_registration' => 0,
+    ], [
+        'de' => ['title' => $title, 'slug' => $slug, 'content' => '', 'header_image' => null, 'meta_description' => ''],
+        'en' => ['title' => $title, 'slug' => $slug, 'content' => '', 'header_image' => null, 'meta_description' => ''],
+    ]);
+};
+$sortParentId = $saveSortPage('Sort Parent', 'sort-parent', null, 2);
+$sortAId = $saveSortPage('Sort A', 'sort-a', $sortParentId, 1);
+$sortBId = $saveSortPage('Sort B', 'sort-b', $sortParentId, 1);
+$sortCId = $saveSortPage('Sort C', 'sort-c', $sortParentId, 1);
+$treeIds = static fn (array $tree): array => array_map(static fn (array $page): int => (int) $page['id'], $tree);
+$tree = $pages->allAdminTree();
+$idsInTree = $treeIds($tree);
+$parentIndex = array_search($sortParentId, $idsInTree, true);
+$check($parentIndex !== false && array_slice($idsInTree, $parentIndex + 1, 3) === [$sortAId, $sortBId, $sortCId], 'Baumansicht platziert Geschwister direkt unter der Elternseite');
+$sortRows = array_slice($tree, $parentIndex + 1, 3);
+$check($sortRows[0]['depth'] === 1 && !$sortRows[0]['sort_up'] && $sortRows[0]['sort_down']
+    && $sortRows[1]['sort_up'] && $sortRows[1]['sort_down']
+    && $sortRows[2]['sort_up'] && !$sortRows[2]['sort_down'], 'Baumansicht markiert die Sortiergrenzen je Geschwisterebene');
+$check($pages->move($sortBId, 'up') === true, 'Verschieben bei identischen Positionswerten erfolgreich');
+$idsInTree = $treeIds($pages->allAdminTree());
+$parentIndex = array_search($sortParentId, $idsInTree, true);
+$check(array_slice($idsInTree, $parentIndex + 1, 3) === [$sortBId, $sortAId, $sortCId], 'Verschieben normalisiert die Geschwisterreihenfolge');
+$check($pages->move($sortBId, 'up') === false, 'Verschieben über die erste Geschwisterposition wird abgelehnt');
+$check($pages->move($sortCId, 'down') === false, 'Verschieben über die letzte Geschwisterposition wird abgelehnt');
+$check($pages->move(999999, 'up') === null, 'Verschieben einer unbekannten Seite wird gemeldet');
+$check($pages->move($sortParentId, 'up') === true, 'Auch Root-Seiten können sortiert werden');
+$idsInTree = $treeIds($pages->allAdminTree());
+$check($idsInTree[0] === $sortParentId && array_search($sortAId, $idsInTree, true) > array_search($sortParentId, $idsInTree, true), 'Kinder wandern mit ihrer verschobenen Elternseite mit');
+
 $sanitizer = new HtmlSanitizer();
 $clean = $sanitizer->sanitize('<script>alert(1)</script><p onclick="alert(2)">Hallo<a href="javascript:alert(3)">Link</a><img src="image.jpg" onerror="alert(4)"></p>');
 $check(!str_contains($clean, '<script') && !str_contains($clean, 'onclick') && !str_contains($clean, 'javascript:') && !str_contains($clean, 'onerror'), 'HTML-Sanitizer entfernt aktive Inhalte');
