@@ -68,6 +68,8 @@ Node.js wird **nicht** für die Produktivwebsite benötigt. Es wird nur für opt
 
    Ohne `ADMIN_PASSWORD` wird ein einmaliges zufälliges Passwort ausgegeben. Alternativ kann `ADMIN_PASSWORD` in der Server-Umgebung gesetzt werden. Der Login liegt unter `/admin`.
 
+   Alternativ kann das ausdrücklich bereitgestellte, token-geschützte Web-Setup unter `/setup.php` verwendet werden. Voraussetzung ist ein `SETUP_TOKEN` mit mindestens 32 Zeichen in der `.env` und eine nicht vorhandene `storage/setup.lock`. Unter **„4. Admin-Benutzer anlegen“** können mehrere Benutzer nacheinander erstellt werden; eine bereits vorhandene E-Mail-Adresse wird nicht überschrieben. Erst nach dem Anlegen aller gewünschten Zugänge das Setup deaktivieren und anschließend `public/setup.php` sowie `SETUP_TOKEN` entfernen.
+
    Passwort zurücksetzen:
 
    ```bash
@@ -94,7 +96,10 @@ Die Empfängeradresse für neue Anmeldungen wird im Admin unter **Einstellungen*
 
 ## Admin-Bedienung
 
-- **Seiten:** neue Seiten/Veranstaltungen anlegen, Hierarchie und Menüposition pflegen, online/Entwurf schalten und DE/EN-Inhalte getrennt bearbeiten.
+- **Seiten:** neue Seiten/Veranstaltungen anlegen, Hierarchie und Menüposition pflegen und DE/EN-Inhalte getrennt bearbeiten. Das Auge-Symbol in der Seitenliste blendet eine Seite direkt ein oder aus; ausgeblendete Zeilen werden grau dargestellt. Der vorhandene Checkbox-Status im Bearbeitungsformular bleibt ebenfalls verfügbar.
+- **Editor:** Seiteninhalte und Footer DE/EN haben einen einfachen Rich-Text-Editor mit Fett, Kursiv, Links, geordneten/ungeordneten Listen und einfachen Tabellen; die Formatierungsleiste bleibt beim Scrollen unterhalb des Admin-Headers sichtbar; ohne JavaScript bleibt das HTML-Textarea nutzbar. Datumsfelder, Ort und die Anmeldeoption erscheinen nur bei einer **Veranstaltungsseite** und werden beim Speichern einer Inhaltsseite serverseitig verworfen.
+- **Admin-Suche:** Die Seitenliste filtert über das Suchfeld nach DE/EN-Titel, Slug, Seitentyp, Ort und Status.
+- **Teilnahmehinweise:** Der Button **„HG:orange“** im Seiteninhalt-Editor rahmt den aktuellen Absatz mit `class="participation-guidelines"` ein und entfernt die Markierung bei erneuter Auswahl.
 - **Headerbilder:** pro Sprachversion hochladen; JPEG, PNG, WebP und GIF bis 5 MB. Dateiname und MIME-Typ werden serverseitig geprüft.
 - **Anmeldemaske:** bei einer Veranstaltung die Checkbox **„Anmeldeformular auf dieser Seite anzeigen“** aktivieren.
 - **Einstellungen:** Footer, Einwilligungstext, Standard-Header, Anmelde-Empfänger und Social-Media-Linkliste ändern.

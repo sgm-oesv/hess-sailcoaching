@@ -15,7 +15,7 @@ try {
 const root = process.cwd();
 const port = Number(process.env.PORT ?? 8085);
 const origin = `http://127.0.0.1:${port}`;
-const php = new PHP(await loadNodeRuntime('8.3', { emscriptenOptions: { processId: process.pid } }));
+const php = new PHP(await loadNodeRuntime(process.env.PHP_VERSION ?? '8.3', { emscriptenOptions: { processId: process.pid } }));
 await php.mount('/workspace', createNodeFsMountHandler(root));
 php.chdir('/workspace');
 const handler = new PHPRequestHandler({

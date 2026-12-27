@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($pageTitle) ?> | Hess Sailcoaching CMS</title>
     <link rel="icon" href="<?= e(url('favicon.ico')) ?>">
-    <link rel="stylesheet" href="<?= e(asset('css/app.css')) ?>">
-    <script src="<?= e(asset('js/app.js')) ?>" defer></script>
+    <link rel="stylesheet" href="<?= e(asset_versioned('css/app.css')) ?>">
+    <script src="<?= e(asset_versioned('js/app.js')) ?>" defer></script>
 </head>
 <body class="admin-body">
 <header class="admin-header">

@@ -18,6 +18,9 @@ try {
 const root = process.cwd();
 const envPath = path.join(root, '.env');
 const previousEnv = fs.existsSync(envPath) ? fs.readFileSync(envPath) : null;
+const setupLockPath = path.join(root, 'storage/setup.lock');
+const previousSetupLock = fs.existsSync(setupLockPath) ? fs.readFileSync(setupLockPath) : null;
+const setupToken = 'content-setup-token-2026-12-26-32-characters';
 let failures = 0;
 let checks = 0;
 let server;
@@ -30,6 +33,10 @@ const check = (condition, message, details = '') => {
 const restoreEnv = () => {
   if (previousEnv === null) { if (fs.existsSync(envPath)) fs.unlinkSync(envPath); }
   else fs.writeFileSync(envPath, previousEnv);
+};
+const restoreSetupLock = () => {
+  if (previousSetupLock === null) { if (fs.existsSync(setupLockPath)) fs.unlinkSync(setupLockPath); }
+  else fs.writeFileSync(setupLockPath, previousSetupLock);
 };
 const runPhp = (script) => execFileSync(process.execPath, ['.tools/php-wasm/run.mjs', script], {
   cwd: root, stdio: 'pipe', encoding: 'utf8', timeout: 180000,
@@ -45,6 +52,7 @@ try {
   for (const file of ['storage/content-test.sqlite', 'storage/content-mail.log', 'storage/content-test-ids.json']) {
     if (fs.existsSync(path.join(root, file))) fs.unlinkSync(path.join(root, file));
   }
+  if (fs.existsSync(setupLockPath)) fs.unlinkSync(setupLockPath);
   fs.writeFileSync(envPath, [
     'APP_ENV=testing',
     'APP_BASE_URL=http://localhost',
@@ -54,12 +62,13 @@ try {
     'MAIL_LOG_PATH=storage/content-mail.log',
     'MAIL_FROM_ADDRESS=no-reply@example.com',
     'MAIL_FROM_NAME=Hess Sailcoaching',
+    `SETUP_TOKEN=${setupToken}`,
     '',
   ].join('\n'));
   runPhp('scripts/seed.php');
   runPhp('tests/content-admin.php');
 
-  const php = new PHP(await loadNodeRuntime('8.3', { emscriptenOptions: { processId: process.pid } }));
+  const php = new PHP(await loadNodeRuntime(process.env.PHP_VERSION ?? '8.3', { emscriptenOptions: { processId: process.pid } }));
   await php.mount('/workspace', createNodeFsMountHandler(root));
   php.chdir('/workspace');
   server = new PHPRequestHandler({ php, documentRoot: '/workspace/public', absoluteUrl: 'http://localhost' });
@@ -103,11 +112,23 @@ try {
 
   response = await request('/index.php?route=admin');
   check(response.httpStatusCode === 200 && response.text.includes('Content Test'), 'Dashboard zeigt die neue Anmeldung');
+  check(response.text.includes('assets/js/app.js?v=') && response.text.includes('assets/css/app.css?v='), 'Admin-Assets werden mit Cache-Version ausgeliefert');
+  const adminCss = fs.readFileSync(path.join(root, 'public/assets/css/app.css'), 'utf8');
+  const adminJs = fs.readFileSync(path.join(root, 'public/assets/js/app.js'), 'utf8');
+  check(adminCss.includes('position: sticky; top: var(--admin-header-offset') && adminJs.includes('ResizeObserver'), 'Editor-Toolbar ist sticky und berücksichtigt die Header-Höhe');
   response = await request('/index.php?route=admin/pages');
   check(response.httpStatusCode === 200 && response.text.includes('Ausschreibung Reschensee') && response.text.includes('About Stefan Hess'), 'Seitenübersicht enthält importierte DE/EN-Inhalte');
+  check(response.text.includes('name="q"'), 'Admin-Seitenliste enthält ein Suchfeld');
+
+  response = await request('/index.php?route=admin/pages&q=Reschensee');
+  check(response.text.includes('Ausschreibung Reschensee') && !response.text.includes('About Stefan Hess'), 'Admin-Suche filtert nach Titel');
+  response = await request('/index.php?route=admin/pages&q=gibt-es-nicht');
+  check(response.text.includes('Keine Seiten gefunden.'), 'Admin-Suche zeigt einen leeren Trefferhinweis');
 
   response = await request('/index.php?route=admin/settings');
   check(response.httpStatusCode === 200 && response.text.includes('hess_sailcoaching@icloud.com'), 'Einstellungsformular enthält Import-Empfänger');
+  check(response.text.includes('data-rich-text') && response.text.includes('data-rich-text-editor'), 'Rich-Text-Editor ist in den Einstellungen vorhanden');
+  check(!response.text.includes('data-editor-guidelines'), 'HG:orange ist auf den Seiteninhalt-Editor begrenzt');
   csrf = token(response.text);
   const settings = new URLSearchParams();
   settings.append('csrf_token', csrf);
@@ -123,18 +144,29 @@ try {
   response = await request('/index.php?route=admin/settings', post(settings));
   check(response.httpStatusCode === 302 && (response.headers.location?.[0] ?? '').includes('admin/settings'), 'Allgemeine Einstellungen werden gespeichert', `${response.httpStatusCode} ${response.errors}`);
 
+  response = await request('/index.php?route=admin/settings');
+  const footerEditor = response.text.match(/<div class="rich-text-editor"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
+  check(footerEditor.includes('Neuer Testfooter') && !footerEditor.includes('<script'), 'Rich-Text-Editor lädt bereinigte Footer-Inhalte');
+
   response = await request('/index.php?route=de/home');
   check(response.text.includes('Neuer Testfooter') && !response.text.includes('<script>alert(1)</script>'), 'Footer wird aktualisiert und Skripte werden entfernt');
   check(response.text.includes('instagram.com/hesssailcoaching'), 'Neues Social-Media-Symbol erscheint rechts unten');
 
   response = await request(`/index.php?route=admin/pages/edit&id=${ids.home_id}`);
   check(response.httpStatusCode === 200 && response.text.includes('name="content_de"') && response.text.includes('name="header_en"'), 'Seiteneditor enthält DE/EN-Inhalt und Header-Uploads');
+  check(response.text.includes('data-rich-text-editor') && response.text.includes('Veranstaltungsseite'), 'Seiteneditor enthält Rich-Text-Editor und Veranstaltungsseite');
+  check(response.text.includes('data-editor-guidelines'), 'Seiteninhalt-Editor enthält die HG:orange-Funktion');
+  const editorJavascript = fs.readFileSync(path.join(root, 'public/assets/js/app.js'), 'utf8');
+  check(editorJavascript.includes("label: 'HG:orange'") && editorJavascript.includes("className = 'participation-guidelines'"), 'HG:orange erzeugt die participation-guidelines-Klasse');
+  const pageEventFields = response.text.match(/<[^>]+data-event-only[^>]*>/g) ?? [];
+  check(pageEventFields.length === 2 && pageEventFields.every((tag) => tag.includes(' hidden')), 'Veranstaltungsfelder sind bei einer Inhaltsseite ausgeblendet');
   csrf = token(response.text);
   const page = new URLSearchParams({
     csrf_token: csrf, id: String(ids.home_id), parent_id: '', page_type: 'page', position: '1',
-    is_published: '1', show_in_menu: '1', event_start: '', event_end: '', location: '',
+    is_published: '1', show_in_menu: '1', show_registration: '1',
+    event_start: '2026-01-01', event_end: '2026-01-02', location: 'Versteckter Ort',
     title_de: 'Home Test', slug_de: 'home', meta_description_de: 'Test DE',
-    content_de: '<p>Aktualisiert im Admin</p><script>alert(2)</script>',
+    content_de: '<p>Aktualisiert im Admin</p><div class="participation-guidelines"><p>HG Test</p></div><script>alert(2)</script>',
     title_en: 'Home Test EN', slug_en: 'home', meta_description_en: 'Test EN',
     content_en: '<p>Updated in admin</p>',
   });
@@ -143,10 +175,16 @@ try {
 
   response = await request('/index.php?route=de/home');
   check(response.text.includes('Home Test') && response.text.includes('Aktualisiert im Admin') && !response.text.includes('<script>alert(2)</script>'), 'Geänderte DE-Inhalte erscheinen sicher auf der Website');
+  check(response.text.includes('class="participation-guidelines"') && response.text.includes('HG Test'), 'HG-Rahmen bleibt beim Speichern und Rendern erhalten');
   response = await request('/index.php?route=en/home');
   check(response.text.includes('Home Test EN') && response.text.includes('Updated in admin'), 'Geänderte EN-Inhalte erscheinen auf der Website');
 
   response = await request(`/index.php?route=admin/pages/edit&id=${ids.home_id}`);
+  const clearedEventValues = response.text.includes('name="event_start" value=""')
+    && response.text.includes('name="event_end" value=""')
+    && response.text.includes('name="location" value=""')
+    && !response.text.includes('name="show_registration" value="1" checked');
+  check(clearedEventValues, 'Versteckte Veranstaltungswerte werden beim Speichern einer Inhaltsseite verworfen');
   csrf = token(response.text);
   const upload = {
     csrf_token: csrf, id: String(ids.home_id), parent_id: '', page_type: 'page', position: '1',
@@ -160,6 +198,134 @@ try {
   response = await request('/index.php?route=de/home');
   uploadedTestImage = response.text.match(/uploads\/headers\/([a-f0-9]{32}\.png)/)?.[1] ?? null;
   check(Boolean(uploadedTestImage) && fs.existsSync(path.join(root, 'public/uploads/headers', uploadedTestImage)), 'Hochgeladenes Headerbild erscheint auf der Website');
+
+  response = await request(`/index.php?route=admin/pages/edit&id=${ids.event_id}`);
+  const eventFields = response.text.match(/<[^>]+data-event-only[^>]*>/g) ?? [];
+  check(response.httpStatusCode === 200 && eventFields.length === 2 && eventFields.every((tag) => !tag.includes(' hidden')), 'Veranstaltungsfelder sind bei einer Veranstaltungsseite eingeblendet');
+
+  const eventCsrf = token(response.text);
+  const eventDeSlug = response.text.match(/name="slug_de" value="([^"]+)"/)?.[1] ?? '';
+  const eventSave = new URLSearchParams({
+    csrf_token: eventCsrf, id: String(ids.event_id), parent_id: '', page_type: 'event', position: '2',
+    is_published: '1', show_in_menu: '1', show_registration: '1',
+    event_start: '2027-01-01', event_end: '2027-01-02', location: 'Testort',
+    title_de: 'Event Test', slug_de: eventDeSlug, meta_description_de: '', content_de: '<p>Event</p>',
+    title_en: 'Event Test EN', slug_en: ids.event_en_slug, meta_description_en: '', content_en: '<p>Event</p>',
+  });
+  response = await request('/index.php?route=admin/pages/save', post(eventSave));
+  check(response.httpStatusCode === 302, 'Veranstaltungsseite kann mit den neuen Feldern gespeichert werden', `${response.httpStatusCode} ${response.errors}`);
+  response = await request(`/index.php?route=admin/pages/edit&id=${ids.event_id}`);
+  const preservedEventValues = response.text.includes('name="event_start" value="2027-01-01"')
+    && response.text.includes('name="event_end" value="2027-01-02"')
+    && response.text.includes('name="location" value="Testort"')
+    && response.text.includes('name="show_registration" value="1" checked');
+  check(preservedEventValues, 'Veranstaltungswerte und Anmeldeoption bleiben beim Speichern erhalten');
+
+  const rowForEvent = (html) => html.split('<tr').slice(1)
+    .map((row) => `<tr${row.split('</tr>')[0]}</tr>`)
+    .find((row) => row.includes(`name="id" value="${ids.event_id}"`)) ?? '';
+  response = await request('/index.php?route=admin/pages');
+  const visibilityCsrf = token(response.text);
+  const visibleRow = rowForEvent(response.text);
+  check(response.httpStatusCode === 200 && visibleRow.includes('visibility-toggle')
+    && visibleRow.includes('title="Seite ausblenden"') && visibleRow.includes('name="published" value="0"'),
+  'Seitenliste bietet ein Auge-Symbol zum Ausblenden');
+  check(adminCss.includes('tr.page-hidden') && adminCss.includes('color: #7b8794'),
+    'Ausgeblendete Listenzeilen haben eine graue Formatierung');
+
+  response = await request('/index.php?route=admin/pages/visibility', post(new URLSearchParams({
+    id: String(ids.event_id), published: '0',
+  })));
+  check(response.httpStatusCode === 419, 'Sichtbarkeitswechsel ohne CSRF-Token wird abgelehnt');
+
+  response = await request('/index.php?route=admin/pages/visibility', post(new URLSearchParams({
+    csrf_token: visibilityCsrf, id: String(ids.event_id), published: '0', q: 'Event Test',
+  })));
+  check(response.httpStatusCode === 302 && (response.headers.location?.[0] ?? '').includes('admin/pages?q=Event%20Test'),
+    'Ausblenden speichert und erhält die Admin-Suche', `${response.httpStatusCode} ${response.errors}`);
+
+  response = await request('/index.php?route=admin/pages&q=Event%20Test');
+  const hiddenRow = rowForEvent(response.text);
+  check(response.httpStatusCode === 200 && hiddenRow.includes('page-hidden')
+    && hiddenRow.includes('ausgeblendet') && hiddenRow.includes('title="Seite einblenden"')
+    && hiddenRow.includes('name="published" value="1"') && response.text.includes('Die Seite wurde ausgeblendet.'),
+  'Ausgeblendete Seite erscheint als graue Zeile mit Einblenden-Symbol');
+
+  response = await request(`/index.php?route=de/${eventDeSlug}`);
+  check(response.httpStatusCode === 404, 'Ausgeblendete Seite ist öffentlich nicht mehr erreichbar');
+
+  response = await request('/index.php?route=admin/pages/visibility', post(new URLSearchParams({
+    csrf_token: visibilityCsrf, id: String(ids.event_id), published: '1', q: 'Event Test',
+  })));
+  check(response.httpStatusCode === 302, 'Wiederherstellen der Sichtbarkeit wird gespeichert', `${response.httpStatusCode} ${response.errors}`);
+
+  response = await request(`/index.php?route=de/${eventDeSlug}`);
+  check(response.httpStatusCode === 200 && response.text.includes('Event Test'),
+    'Eingeblendete Seite ist öffentlich wieder erreichbar');
+
+  response = await request('/index.php?route=admin/pages&q=Event%20Test');
+  check(!rowForEvent(response.text).includes('page-hidden'),
+    'Wieder eingeblendete Zeile ist nicht mehr als ausgeblendet markiert');
+
+  const createSetupAdmin = (email, name, password, tokenValue = setupToken) => request('/setup.php', post(new URLSearchParams({
+    setup_token: tokenValue,
+    action: 'create_admin',
+    admin_email: email,
+    admin_name: name,
+    admin_password: password,
+    admin_password_confirm: password,
+  })));
+  const logoutAdmin = async () => {
+    const page = await request('/index.php?route=admin');
+    return request('/index.php?route=admin/logout', post(new URLSearchParams({ csrf_token: token(page.text) })));
+  };
+  const loginAdmin = async (email, password) => {
+    const page = await request('/index.php?route=admin/login');
+    return request('/index.php?route=admin/login', post(new URLSearchParams({
+      csrf_token: token(page.text), email, password,
+    })));
+  };
+
+  response = await request('/setup.php');
+  check(response.httpStatusCode === 200 && response.text.includes('4. Admin-Benutzer anlegen'),
+    'Setup bietet den wiederholbaren Admin-Schritt', `${response.httpStatusCode} ${response.errors}`);
+
+  response = await createSetupAdmin('wrong@example.com', 'Wrong Token', 'wrong-password-123', 'wrong-setup-token');
+  check(response.httpStatusCode === 403, 'Setup-Admin ohne korrektes Token wird abgelehnt');
+
+  response = await createSetupAdmin('second@example.com', 'Second Admin', 'second-password-123');
+  check(response.httpStatusCode === 200 && response.text.includes('Admin-Benutzer wurde angelegt'),
+    'Erster zusätzlicher Admin wird trotz vorhandenem Admin angelegt', `${response.httpStatusCode} ${response.errors}`);
+
+  response = await createSetupAdmin('third@example.com', 'Third Admin', 'third-password-123');
+  check(response.httpStatusCode === 200 && response.text.includes('Admin-Benutzer wurde angelegt'),
+    'Weiterer Admin wird im selben Setup angelegt', `${response.httpStatusCode} ${response.errors}`);
+
+  response = await createSetupAdmin('second@example.com', 'Duplicate Admin', 'replacement-password-123');
+  check(response.text.includes('Für diese E-Mail-Adresse existiert bereits ein Admin-Benutzer'),
+    'Doppelte E-Mail-Adresse wird nicht überschrieben', `${response.httpStatusCode} ${response.errors}`);
+
+  await logoutAdmin();
+  response = await loginAdmin('second@example.com', 'second-password-123');
+  check(response.httpStatusCode === 302, 'Erster zusätzlicher Admin kann sich anmelden', `${response.httpStatusCode} ${response.errors}`);
+
+  await logoutAdmin();
+  response = await loginAdmin('second@example.com', 'replacement-password-123');
+  check(response.httpStatusCode !== 302 && response.text.includes('E-Mail-Adresse oder Passwort ist falsch'),
+    'Dublette überschreibt das vorhandene Passwort nicht', `${response.httpStatusCode} ${response.errors}`);
+
+  response = await loginAdmin('third@example.com', 'third-password-123');
+  check(response.httpStatusCode === 302, 'Zweiter zusätzlicher Admin kann sich anmelden', `${response.httpStatusCode} ${response.errors}`);
+
+  await logoutAdmin();
+  response = await loginAdmin('admin@example.com', 'test-password-123');
+  check(response.httpStatusCode === 302, 'Ursprünglicher Admin-Zugang bleibt unverändert', `${response.httpStatusCode} ${response.errors}`);
+
+  response = await request('/setup.php', post(new URLSearchParams({ setup_token: setupToken, action: 'disable' })));
+  check(response.httpStatusCode === 200 && response.text.includes('Setup ist deaktiviert'),
+    'Setup kann nach allen Admin-Anlagen deaktiviert werden', `${response.httpStatusCode} ${response.errors}`);
+  response = await request('/setup.php');
+  check(response.httpStatusCode === 404, 'Deaktiviertes Setup ist nicht mehr erreichbar');
 } catch (error) {
   failures++;
   console.error('FAIL Content-HTTP-Test abgebrochen:', error);
@@ -172,6 +338,7 @@ try {
     if (fs.existsSync(uploadPath)) fs.unlinkSync(uploadPath);
   }
   restoreEnv();
+  restoreSetupLock();
 }
 
 console.log(`\n${checks} Content-HTTP-Prüfungen, ${failures} Fehler.`);

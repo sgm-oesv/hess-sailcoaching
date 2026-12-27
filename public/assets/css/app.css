@@ -186,6 +186,28 @@ p { margin-top: 0; }
 }
 .form-field textarea { resize: vertical; }
 .form-field small { color: var(--muted); }
+.rich-text-toolbar {
+  position: sticky; top: var(--admin-header-offset, 78px); z-index: 30;
+  display: flex; flex-wrap: wrap; gap: 0.3rem; padding: 0.45rem;
+  align-self: flex-start; box-sizing: border-box; width: 100%;
+  background: #f6f9fa; border: 1px solid #bdccd5; border-radius: 8px 8px 0 0;
+}
+.rich-text-toolbar button {
+  padding: 0.35rem 0.55rem; color: var(--navy); background: white;
+  border: 1px solid #bdccd5; border-radius: 5px; cursor: pointer; font-size: 0.82rem;
+}
+.rich-text-toolbar button:hover, .rich-text-toolbar button:focus-visible { background: #e7f3f6; border-color: var(--teal); }
+.rich-text-toolbar button[data-editor-command="participationGuidelines"] { color: var(--warning); background: var(--warning-bg); border-color: var(--coral); font-weight: 800; }
+.rich-text-editor {
+  min-height: 140px; padding: 0.8rem; overflow-y: auto; color: var(--ink); background: white;
+  border: 1px solid #bdccd5; border-radius: 0 0 8px 8px; line-height: 1.55; overflow-wrap: anywhere;
+}
+.rich-text-editor:focus { border-color: var(--teal); outline: 3px solid rgba(17, 138, 178, 0.17); }
+.rich-text-editor:empty::before { content: 'Text eingeben …'; color: var(--muted); pointer-events: none; }
+.rich-text-editor img { max-width: 100%; height: auto; }
+.rich-text-editor table { max-width: 100%; border-collapse: collapse; }
+.rich-text-editor th, .rich-text-editor td { padding: 0.35rem; border: 1px solid #bdccd5; }
+[data-event-only][hidden], [data-rich-text-source][hidden], .rich-text-editor[hidden], .rich-text-toolbar[hidden] { display: none !important; }
 .checkbox-field label { display: flex; align-items: flex-start; gap: 0.6rem; font-weight: 450; cursor: pointer; }
 .checkbox-field input { flex: 0 0 auto; width: 18px; height: 18px; margin-top: 0.25rem; accent-color: var(--teal); }
 .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem; margin-top: 1.4rem; }
@@ -243,10 +265,29 @@ p { margin-top: 0; }
 .badge-success { color: var(--success); background: var(--success-bg); }
 .badge-warning { color: var(--warning); background: var(--warning-bg); }
 .badge-danger { color: var(--danger); background: var(--danger-bg); }
+.visibility-form { margin: 0 0.35rem 0.15rem 0; vertical-align: middle; }
+.visibility-toggle {
+  width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center;
+  padding: 0; vertical-align: middle; border: 1px solid #bdccd5; border-radius: 8px;
+  cursor: pointer; transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+.visibility-toggle.is-published { color: var(--success); background: var(--success-bg); border-color: #b8dfc8; }
+.visibility-toggle.is-unpublished { color: #707b85; background: #edf0f2; border-color: #cbd3d9; }
+.visibility-toggle:hover { border-color: var(--teal); background: #e7f3f6; color: var(--teal-dark); }
+.visibility-icon { width: 19px; height: 19px; display: block; }
+.table-wrapper tr.page-hidden td { color: #7b8794; background: #fafbfc; }
+.table-wrapper tr.page-hidden td strong,
+.table-wrapper tr.page-hidden td small,
+.table-wrapper tr.page-hidden td .muted { color: #8a959e; }
+.table-wrapper tr.page-hidden td .badge { color: #707b85; background: #e9edf0; }
+.table-wrapper tr.page-hidden td .button-secondary { color: var(--navy); }
 .form-section { margin-bottom: 1.2rem; padding: 1.25rem; background: white; border: 1px solid #e1e9ed; border-radius: 12px; }
 .form-section > h2 { margin-top: 0; font-size: 1.2rem; }
 .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; align-items: start; }
 .admin-form .form-actions { padding-top: 0.5rem; }
+.admin-search { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 1rem; }
+.admin-search .form-field { flex: 1 1 320px; max-width: 560px; margin-bottom: 0; }
+.admin-search-summary { margin: -0.4rem 0 1rem; }
 .inline-form { display: inline-block; margin: 0.2rem 0 0.2rem 0.3rem; }
 .current-image { display: block; width: min(320px, 100%); max-height: 180px; margin-bottom: 0.7rem; border-radius: 9px; object-fit: cover; box-shadow: var(--shadow-small); }
 .detail-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem; }

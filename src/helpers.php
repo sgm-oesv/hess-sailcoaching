@@ -16,6 +16,11 @@ function e(mixed $value): string
     return htmlspecialchars((string) ($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+function sanitize_html(?string $html): string
+{
+    return (new \HessSailcoaching\HtmlSanitizer())->sanitize($html);
+}
+
 function url(string $path = ''): string
 {
     $base = rtrim((string) config('app.base_url', ''), '/');
@@ -30,6 +35,13 @@ function url(string $path = ''): string
 function asset(string $path): string
 {
     return url('assets/' . ltrim($path, '/'));
+}
+
+function asset_versioned(string $path): string
+{
+    $file = ROOT_PATH . '/public/' . ltrim($path, '/');
+    $version = is_file($file) ? (int) filemtime($file) : 0;
+    return asset($path) . '?v=' . $version;
 }
 
 function media_url(?string $path): string

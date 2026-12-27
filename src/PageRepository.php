@@ -209,6 +209,21 @@ final class PageRepository
         }
     }
 
+    public function setPublished(int $id, bool $published): bool
+    {
+        $statement = $this->db->prepare('UPDATE pages SET is_published = ?, updated_at = ? WHERE id = ?');
+        $statement->execute([$published ? 1 : 0, date('Y-m-d H:i:s'), $id]);
+        if ($statement->rowCount() > 0) {
+            return true;
+        }
+
+        // Bei unverändertem Status melden manche Treiber keine betroffene Zeile.
+        $statement = $this->db->prepare('SELECT COUNT(*) FROM pages WHERE id = ?');
+        $statement->execute([$id]);
+
+        return (int) $statement->fetchColumn() > 0;
+    }
+
     public function delete(int $id): void
     {
         $statement = $this->db->prepare('DELETE FROM pages WHERE id = ?');

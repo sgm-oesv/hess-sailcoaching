@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Nur für lokale HTTP-Tests und die Preview; nicht für den Produktivbetrieb erforderlich.",
   "scripts": {
-    "test:js": "node --check public/assets/js/app.js",
+    "test:js": "node --check public/assets/js/app.js && node tests/editor-js.mjs",
     "test:content": "node tests/validate-content.mjs",
     "test:http": "node tests/http.mjs && node tests/http-content.mjs",
     "preview": "node scripts/serve.mjs"

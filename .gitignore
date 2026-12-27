@@ -7,10 +7,16 @@ storage/*.sqlite
 storage/*.sqlite-*
 storage/logs/*
 storage/cache/*
+storage/setup.lock
 !storage/logs/.gitkeep
 !storage/cache/.gitkeep
+# public/setup.php ist versioniert; nach Verwendung deaktivieren und SETUP_TOKEN entfernen
 public/uploads/headers/*
 !public/uploads/headers/.gitkeep
 *.log
 .DS_Store
 Thumbs.db
+
+# Lokale Deployment-Archive nicht committen
+upload.zip
+editor-update.zip

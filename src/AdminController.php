@@ -59,7 +59,20 @@ final class AdminController
                 $this->dashboard();
                 return;
             case 'admin/pages':
-                $this->renderAdmin('admin/pages', ['pages' => $this->pages->allAdmin(), 'pageTitle' => 'Seiten']);
+                $search = isset($_GET['q']) && is_string($_GET['q']) ? trim($_GET['q']) : '';
+                $search = mb_substr($search, 0, 190);
+                $pages = $this->pages->allAdmin();
+                if ($search !== '') {
+                    $pages = array_values(array_filter(
+                        $pages,
+                        fn (array $page): bool => $this->pageMatchesSearch($page, $search)
+                    ));
+                }
+                $this->renderAdmin('admin/pages', [
+                    'pages' => $pages,
+                    'pageTitle' => 'Seiten',
+                    'search' => $search,
+                ]);
                 return;
             case 'admin/pages/create':
                 $this->renderPageForm(null);
@@ -87,6 +100,14 @@ final class AdminController
                 }
                 require_csrf();
                 $this->deletePage();
+                return;
+            case 'admin/pages/visibility':
+                if (!is_post()) {
+                    $this->methodNotAllowed();
+                    return;
+                }
+                require_csrf();
+                $this->changePageVisibility();
                 return;
             case 'admin/registrations':
                 $this->listRegistrations();
@@ -307,6 +328,55 @@ final class AdminController
         return $errors;
     }
 
+    private function pageMatchesSearch(array $page, string $search): bool
+    {
+        $values = [
+            (string) ($page['id'] ?? ''),
+            (string) ($page['page_type'] ?? ''),
+            ($page['page_type'] ?? '') === 'event' ? 'Veranstaltung Veranstaltungsseite' : 'Seite Inhaltsseite',
+            !empty($page['is_published']) ? 'online veröffentlicht sichtbar' : 'entwurf offline ausgeblendet',
+            (string) ($page['location'] ?? ''),
+        ];
+        if (!empty($page['show_in_menu'])) {
+            $values[] = 'Menü Navigation';
+        }
+        if (!empty($page['show_registration'])) {
+            $values[] = 'Anmeldung aktiv';
+        }
+        foreach (($page['translations'] ?? []) as $translation) {
+            $values[] = (string) ($translation['title'] ?? '');
+            $values[] = (string) ($translation['slug'] ?? '');
+        }
+
+        foreach ($values as $value) {
+            if (mb_stripos($value, $search) !== false) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function changePageVisibility(): void
+    {
+        $id = (int) ($_POST['id'] ?? 0);
+        $published = $_POST['published'] ?? '';
+        if ($id <= 0 || !in_array($published, ['0', '1'], true)) {
+            $this->notFound();
+            return;
+        }
+        if (!$this->pages->setPublished($id, $published === '1')) {
+            $this->notFound();
+            return;
+        }
+
+        flash('success', $published === '1' ? 'Die Seite wurde eingeblendet.' : 'Die Seite wurde ausgeblendet.');
+        $search = isset($_POST['q']) && is_string($_POST['q'])
+            ? mb_substr(trim($_POST['q']), 0, 190)
+            : '';
+        redirect('admin/pages' . ($search !== '' ? '?q=' . rawurlencode($search) : ''));
+    }
+
     private function deletePage(): void
     {
         $id = (int) ($_POST['id'] ?? 0);
@@ -510,6 +580,12 @@ final class AdminController
                         $form['translations'][$language][$field] = trim((string) $input[$key]);
                     }
                 }
+            }
+            if ($form['page_type'] !== 'event') {
+                $form['event_start'] = '';
+                $form['event_end'] = '';
+                $form['location'] = '';
+                $form['show_registration'] = 0;
             }
         }
 

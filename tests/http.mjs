@@ -70,7 +70,7 @@ try {
     timeout: 120000,
   });
 
-  const php = new PHP(await loadNodeRuntime('8.3', {
+  const php = new PHP(await loadNodeRuntime(process.env.PHP_VERSION ?? '8.3', {
     emscriptenOptions: { processId: process.pid },
   }));
   await php.mount('/workspace', createNodeFsMountHandler(root));

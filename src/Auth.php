@@ -68,8 +68,23 @@ final class Auth
         if (strlen($password) < 12) {
             throw new \InvalidArgumentException('Das Passwort muss mindestens 12 Zeichen lang sein.');
         }
+
+        $statement = $this->db->prepare('SELECT id FROM admin_users WHERE email = ?');
+        $statement->execute([$email]);
+        if ($statement->fetchColumn() !== false) {
+            throw new \InvalidArgumentException('Für diese E-Mail-Adresse existiert bereits ein Admin-Benutzer. Vorhandene Zugänge werden nicht überschrieben.');
+        }
+
         $statement = $this->db->prepare('INSERT INTO admin_users (email, name, password_hash, created_at) VALUES (?, ?, ?, ?)');
-        $statement->execute([$email, trim($name), password_hash($password, PASSWORD_DEFAULT), date('Y-m-d H:i:s')]);
+        try {
+            $statement->execute([$email, trim($name), password_hash($password, PASSWORD_DEFAULT), date('Y-m-d H:i:s')]);
+        } catch (\PDOException $exception) {
+            // Die UNIQUE-Bedingung bleibt auch bei gleichzeitigen Anfragen die letzte Sicherung.
+            if (in_array((string) $exception->getCode(), ['19', '23000'], true)) {
+                throw new \InvalidArgumentException('Für diese E-Mail-Adresse existiert bereits ein Admin-Benutzer. Vorhandene Zugänge werden nicht überschrieben.', 0, $exception);
+            }
+            throw $exception;
+        }
 
         return (int) $this->db->lastInsertId();
     }

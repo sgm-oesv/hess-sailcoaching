@@ -11,16 +11,16 @@
     <section class="form-section">
         <h2>Grunddaten</h2>
         <div class="form-row">
-            <div class="form-field"><label for="page-type">Typ</label><select id="page-type" name="page_type"><option value="page"<?= selected($form['page_type'], 'page') ?>>Seite</option><option value="event"<?= selected($form['page_type'], 'event') ?>>Veranstaltung</option></select></div>
+            <div class="form-field"><label for="page-type">Typ</label><select id="page-type" name="page_type"><option value="page"<?= selected($form['page_type'], 'page') ?>>Inhaltsseite</option><option value="event"<?= selected($form['page_type'], 'event') ?>>Veranstaltungsseite</option></select></div>
             <div class="form-field"><label for="parent-id">Übergeordnete Seite</label><select id="parent-id" name="parent_id"><option value="">Keine</option><?php foreach ($parents as $parent): ?><?php $title = $parent['translations']['de']['title'] ?? $parent['translations']['en']['title'] ?? ('#' . $parent['id']); ?><option value="<?= (int) $parent['id'] ?>"<?= selected($form['parent_id'], $parent['id']) ?>><?= e($title) ?></option><?php endforeach; ?></select></div>
             <div class="form-field"><label for="position">Position</label><input id="position" type="number" name="position" value="<?= e($form['position']) ?>" min="0"></div>
         </div>
         <div class="form-row">
             <div class="form-field checkbox-field"><label><input type="checkbox" name="is_published" value="1"<?= checked($form['is_published']) ?>> Online sichtbar</label></div>
             <div class="form-field checkbox-field"><label><input type="checkbox" name="show_in_menu" value="1"<?= checked($form['show_in_menu']) ?>> In Navigation anzeigen</label></div>
-            <div class="form-field checkbox-field"><label><input type="checkbox" name="show_registration" value="1"<?= checked($form['show_registration']) ?>> Anmeldeformular auf dieser Seite anzeigen</label></div>
+            <div class="form-field checkbox-field" data-event-only<?= $form['page_type'] === 'event' ? '' : ' hidden' ?>><label><input type="checkbox" name="show_registration" value="1"<?= checked($form['show_registration']) ?>> Anmeldeformular auf dieser Seite anzeigen</label></div>
         </div>
-        <div class="form-row">
+        <div class="form-row" data-event-only<?= $form['page_type'] === 'event' ? '' : ' hidden' ?>>
             <div class="form-field"><label for="event-start">Veranstaltungsbeginn</label><input id="event-start" type="date" name="event_start" value="<?= e($form['event_start']) ?>"></div>
             <div class="form-field"><label for="event-end">Veranstaltungsende</label><input id="event-end" type="date" name="event_end" value="<?= e($form['event_end']) ?>"></div>
             <div class="form-field"><label for="location">Ort</label><input id="location" type="text" name="location" value="<?= e($form['location']) ?>" maxlength="255"></div>
@@ -41,7 +41,12 @@
                 <input id="header-<?= $language ?>" type="file" name="header_<?= $language ?>" accept="image/jpeg,image/png,image/webp,image/gif">
                 <small>JPEG, PNG, WebP oder GIF, maximal 5 MB. Ohne neuen Upload bleibt das bestehende Bild erhalten.</small>
             </div>
-            <div class="form-field"><label for="content-<?= $language ?>">Inhalt</label><textarea id="content-<?= $language ?>" name="content_<?= $language ?>" rows="18"><?= e($translation['content']) ?></textarea><small>Erlaubt sind unter anderem Überschriften, Absätze, Listen, Links, Tabellen und Bilder. Skripte und event-Handler werden entfernt.</small></div>
+            <div class="form-field rich-text-field" data-rich-text data-editor-guidelines>
+                <label for="content-<?= $language ?>">Inhalt</label>
+                <textarea id="content-<?= $language ?>" name="content_<?= $language ?>" rows="18" data-rich-text-source><?= e($translation['content']) ?></textarea>
+                <div class="rich-text-editor" data-rich-text-editor contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true" hidden><?= sanitize_html($translation['content']) ?></div>
+                <small>Der Editor unterstützt Überschriften, Absätze, Listen, Links und einfache Tabellen. „HG:orange“ rahmt den aktuellen Absatz als Teilnahmehinweise ein. Beim Speichern werden Skripte und event-Handler entfernt.</small>
+            </div>
         </section>
     <?php endforeach; ?>
     </div>

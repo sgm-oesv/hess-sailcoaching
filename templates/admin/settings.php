@@ -27,8 +27,8 @@ if (!$socialRows) {
         <?php if ($mailTransport === 'log'): ?><div class="flash flash-error">Der Log-Transport schreibt E-Mails nur in eine Datei und versendet sie nicht wirklich.</div><?php endif; ?>
     </section>
     <div class="form-row">
-        <section class="form-section"><h2>Fußzeile Deutsch</h2><div class="form-field"><textarea name="footer_de" rows="8"><?= e($field('footer_de')) ?></textarea><small>Grundlegendes HTML ist erlaubt.</small></div></section>
-        <section class="form-section"><h2>Footer English</h2><div class="form-field"><textarea name="footer_en" rows="8"><?= e($field('footer_en')) ?></textarea><small>Basic HTML is allowed.</small></div></section>
+        <section class="form-section"><h2>Fußzeile Deutsch</h2><div class="form-field rich-text-field" data-rich-text><textarea id="footer-de" name="footer_de" rows="8" aria-label="Fußzeile Deutsch" data-rich-text-source><?= e($field('footer_de')) ?></textarea><div class="rich-text-editor" data-rich-text-editor contenteditable="true" role="textbox" aria-multiline="true" aria-label="Fußzeile Deutsch" spellcheck="true" hidden><?= sanitize_html($field('footer_de')) ?></div><small>Der Editor unterstützt grundlegende Formatierungen und Links. Skripte werden beim Speichern entfernt.</small></div></section>
+        <section class="form-section"><h2>Footer English</h2><div class="form-field rich-text-field" data-rich-text><textarea id="footer-en" name="footer_en" rows="8" aria-label="Footer English" data-rich-text-source><?= e($field('footer_en')) ?></textarea><div class="rich-text-editor" data-rich-text-editor contenteditable="true" role="textbox" aria-multiline="true" aria-label="Footer English" spellcheck="true" hidden><?= sanitize_html($field('footer_en')) ?></div><small>The editor supports basic formatting and links. Scripts are removed when saving.</small></div></section>
     </div>
     <div class="form-row">
         <section class="form-section"><h2>Einwilligungstext Deutsch</h2><div class="form-field"><textarea name="consent_text_de" rows="5"><?= e($field('consent_text_de')) ?></textarea></div></section>
