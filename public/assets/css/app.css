@@ -302,6 +302,10 @@ p { margin-top: 0; }
 .delete-button:hover { color: var(--danger); background: var(--danger-bg); border-color: var(--danger); }
 .sort-button { color: var(--muted); }
 .action-icon { width: 17px; height: 17px; display: block; }
+.current-pdf { display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.5rem; }
+.current-pdf a { overflow-wrap: anywhere; }
+.pdf-delete-button { width: 28px; height: 28px; flex: 0 0 auto; }
+.pdf-delete-button .action-icon { width: 15px; height: 15px; }
 .table-wrapper tr.page-hidden td { color: #7b8794; background: #fafbfc; }
 .table-wrapper tr.page-hidden td strong,
 .table-wrapper tr.page-hidden td small,

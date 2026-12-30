@@ -1,6 +1,13 @@
 <div class="admin-titlebar">
     <div><h1>Anmeldung #<?= (int) $registration['id'] ?></h1><p class="muted">Eingegangen am <?= e($registration['created_at']) ?></p></div>
-    <div class="admin-actions"><a class="button-secondary" href="<?= e(url('admin/registrations')) ?>">Zur Übersicht</a></div>
+    <div class="admin-actions">
+        <a class="button-secondary" href="<?= e(url('admin/registrations')) ?>">Zur Übersicht</a>
+        <form class="inline-form delete-form" method="post" action="<?= e(url('admin/registrations/delete')) ?>" data-confirm="<?= e('Anmeldung #' . $registration['id'] . ' wirklich endgültig löschen?') ?>">
+            <?= csrf_field() ?>
+            <input type="hidden" name="id" value="<?= (int) $registration['id'] ?>">
+            <button class="button-secondary delete-button" type="submit">Anmeldung löschen</button>
+        </form>
+    </div>
 </div>
 <section class="panel">
     <h2><?= e($registration['event_title']) ?></h2>

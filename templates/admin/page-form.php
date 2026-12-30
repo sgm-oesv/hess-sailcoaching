@@ -53,9 +53,16 @@
             </div>
             <div class="form-field" data-event-only<?= $form['page_type'] === 'event' ? '' : ' hidden' ?>>
                 <label for="pdf-<?= $language ?>">PDF-Ausschreibung</label>
-                <?php if (!empty($translation['pdf_file'])): ?><p><a href="<?= e(media_url($translation['pdf_file'])) ?>" target="_blank" rel="noopener noreferrer">Aktuelle PDF-Ausschreibung ansehen</a></p><?php endif; ?>
+                <?php if (!empty($translation['pdf_file'])): ?>
+                    <div class="current-pdf">
+                        <a href="<?= e(media_url($translation['pdf_file'])) ?>" target="_blank" rel="noopener noreferrer">Aktuelle PDF-Ausschreibung ansehen</a>
+                        <button class="icon-button delete-button pdf-delete-button" type="submit" form="pdf-delete-<?= $language ?>" title="PDF-Ausschreibung <?= e(strtoupper($language)) ?> löschen" aria-label="PDF-Ausschreibung <?= e(strtoupper($language)) ?> löschen">
+                            <svg class="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5"></path></svg>
+                        </button>
+                    </div>
+                <?php endif; ?>
                 <input id="pdf-<?= $language ?>" type="file" name="pdf_<?= $language ?>" accept="application/pdf,.pdf">
-                <small>PDF, maximal 20 MB. Ohne neuen Upload bleibt die bestehende Datei erhalten. Die PHP-Upload-Limits müssen ebenfalls ausreichend hoch eingestellt sein.</small>
+                <small>PDF, maximal 20 MB.</small>
                 <?php if ($language === 'en'): ?><small>Ohne englisches PDF wird automatisch das deutsche PDF als Fallback verwendet.</small><?php endif; ?>
             </div>
             <div class="form-field rich-text-field" data-rich-text data-editor-guidelines>
@@ -69,3 +76,12 @@
     </div>
     <div class="form-actions"><button class="button" type="submit">Seite speichern</button><a class="button-secondary" href="<?= e(url('admin/pages')) ?>">Abbrechen</a></div>
 </form>
+<?php foreach (['de', 'en'] as $language): ?>
+    <?php if (!empty($form['translations'][$language]['pdf_file'])): ?>
+        <form id="pdf-delete-<?= $language ?>" class="pdf-delete-form" method="post" action="<?= e(url('admin/pages/pdf-delete')) ?>" hidden>
+            <?= csrf_field() ?>
+            <input type="hidden" name="id" value="<?= (int) ($form['id'] ?? 0) ?>">
+            <input type="hidden" name="language" value="<?= e($language) ?>">
+        </form>
+    <?php endif; ?>
+<?php endforeach; ?>

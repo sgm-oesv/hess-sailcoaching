@@ -104,7 +104,9 @@ try {
   check(response.text.includes('Event registration') && response.text.includes('name="consent"'), 'Anmeldemaske und Consent erscheinen');
   const registrationToken = token(response.text);
   const started = response.text.match(/name="form_started" value="(\d+)"/)?.[1] ?? '';
+  const renderedPageId = response.text.match(/name="page_id" value="(\d+)"/)?.[1] ?? '';
   check(registrationToken.length === 64 && started !== '', 'CSRF-Token und Formular-Zeitpunkt vorhanden');
+  check(renderedPageId === String(ids.event_id), 'Anmeldeformular enthält die echte Seiten-ID', `erwartet ${ids.event_id}, erhalten ${renderedPageId}`);
 
   response = await request('/index.php?route=register', post({ page_id: String(ids.event_id) }));
   check(response.httpStatusCode === 419, 'Registrierung ohne CSRF-Token wird abgelehnt');
@@ -112,7 +114,7 @@ try {
   await new Promise((resolve) => setTimeout(resolve, 2100));
   response = await request('/index.php?route=register', post({
     csrf_token: registrationToken,
-    page_id: String(ids.event_id),
+    page_id: renderedPageId,
     language: 'en',
     form_started: started,
     name: 'Max Mustermann',
@@ -160,6 +162,36 @@ try {
 
   response = await request('/index.php?route=admin/settings');
   check(response.httpStatusCode === 200 && response.text.includes('office@example.com') && response.text.includes('facebook'), 'Einstellungsseite zeigt Empfänger und Social Media', response.errors);
+
+  response = await request('/index.php?route=admin/registrations');
+  const registrationId = response.text.match(/admin\/registrations\/view\?id=(\d+)/)?.[1] ?? '';
+  const deleteToken = token(response.text);
+  check(registrationId !== '' && response.text.includes('admin/registrations/delete')
+    && response.text.includes('data-confirm="Anmeldung #'), 'Anmeldeliste bietet Löschen mit Bestätigungsdialog');
+
+  response = await request(`/index.php?route=admin/registrations/view&id=${registrationId}`);
+  check(response.httpStatusCode === 200 && response.text.includes('admin/registrations/delete')
+    && response.text.includes('data-confirm="Anmeldung #'), 'Detailansicht bietet Löschen mit Bestätigungsdialog');
+
+  response = await request(`/index.php?route=admin/registrations/delete&id=${registrationId}`);
+  check(response.httpStatusCode === 405, 'Löschen ist nur per POST erlaubt');
+  response = await request(`/index.php?route=admin/registrations/view&id=${registrationId}`);
+  check(response.httpStatusCode === 200, 'Ein GET-Löschaufruf entfernt die Anmeldung nicht');
+
+  response = await request('/index.php?route=admin/registrations/delete', post({ id: registrationId }));
+  check(response.httpStatusCode === 419, 'Löschen ohne CSRF-Token wird abgelehnt');
+  response = await request('/index.php?route=admin/registrations/delete', post({
+    csrf_token: deleteToken,
+    id: registrationId,
+  }));
+  check(response.httpStatusCode === 302 && (response.headers.location?.[0] ?? '').includes('admin/registrations'),
+    'Anmeldung wird mit gültigem CSRF-Token gelöscht');
+
+  response = await request('/index.php?route=admin/registrations');
+  check(!response.text.includes('Max Mustermann') && response.text.includes('endgültig gelöscht'),
+    'Gelöschte Anmeldung verschwindet aus der Übersicht');
+  response = await request(`/index.php?route=admin/registrations/view&id=${registrationId}`);
+  check(response.httpStatusCode === 404, 'Gelöschte Anmeldung ist in der Detailansicht nicht mehr erreichbar');
 
   response = await request('/index.php?route=de/gibt-es-nicht');
   check(response.httpStatusCode === 404 && response.text.includes('Seite nicht gefunden'), 'Unbekannte Seite liefert 404');

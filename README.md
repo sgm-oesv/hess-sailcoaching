@@ -10,7 +10,7 @@ Responsiver Relaunch der öffentlichen Website **hess-sailcoaching.com** als eig
 - PDF-Buttons mit PDF-Symbol erscheinen in der Veranstaltungs-Fact-Box und direkt vor den Teilnehmerrichtlinien.
 - Anmeldefelder entsprechend der Bestandsseite: Name, Adresse, E-Mail, Geburtsdatum, Bootsklasse, Charterboot und Wunschtermin – ergänzt um eine Pflicht-Einwilligung.
 - Anmeldungen werden **zuerst in MySQL gespeichert**. Danach werden eine Benachrichtigung an die im Admin hinterlegte Adresse und eine Bestätigung an die anmeldende Person über PHP `mail()` versendet. Im Anmeldebereich erscheint die Bestätigung anschließend statt der Formularfelder.
-- Admin-Übersicht mit Filter, Detailansicht, **CSV-Export** und erneutem E-Mail-Versand. Fehler werden pro E-Mail protokolliert.
+- Admin-Übersicht mit Filter, Detailansicht, **CSV-Export**, erneutem E-Mail-Versand und **Löschen mit Bestätigungsdialog**. Fehler werden pro E-Mail protokolliert.
 - Allgemeine Einstellungen für **Footer DE/EN**, Einwilligungstexte, Standard-Headerbild, Anmelde-Empfänger und beliebig viele **Social-Media-Symbole rechts unten**.
 - Lokal importierte Bilder, Logo, Favicon und **19 PDF-Ausschreibungen**. Die neue Website benötigt die alte TYPO3-Installation für diese Assets nicht mehr.
 - Responsive Navigation, Dropdowns, Veranstaltungskarten und mobiles Menü ohne externe Frontend-Bibliotheken.
@@ -100,10 +100,10 @@ Unter **Einstellungen → E-Mail-Vorlagen** lassen sich vier reine Textvorlagen 
 - **Admin-Suche:** Die Seitenliste filtert über das Suchfeld nach DE/EN-Titel, Slug, Seitentyp, Ort und Status.
 - **Teilnahmehinweise:** Der Button **„HG:orange“** im Seiteninhalt-Editor rahmt den aktuellen Absatz mit `class="participation-guidelines"` ein und entfernt die Markierung bei erneuter Auswahl.
 - **Headerbilder:** pro Sprachversion hochladen; JPEG, PNG, WebP und GIF bis 5 MB. Dateiname und MIME-Typ werden serverseitig geprüft. Für Social Sharing werden nach Möglichkeit JPEG-Varianten mit **1200×630** (Open Graph) und **1200×675** (Twitter/X) erzeugt.
-- **PDF-Ausschreibungen:** bei Veranstaltungen pro Sprache ein PDF bis 20 MB hochladen. MIME-Typ und PDF-Signatur werden geprüft. Das Frontend zeigt den Button **„PDF-Ausschreibung“** mit PDF-Symbol in der Fact-Box und vor den Teilnehmerrichtlinien. Ohne EN-PDF wird das DE-PDF verwendet; ein eigenes EN-PDF hat Vorrang.
+- **PDF-Ausschreibungen:** bei Veranstaltungen pro Sprache ein PDF bis 20 MB hochladen. MIME-Typ und PDF-Signatur werden geprüft. Vorhandene PDFs lassen sich je Sprache über das Löschen-Symbol entfernen. Das Frontend zeigt den Button **„PDF-Ausschreibung“** mit PDF-Symbol in der Fact-Box und vor den Teilnehmerrichtlinien. Ohne EN-PDF wird das DE-PDF verwendet; ein eigenes EN-PDF hat Vorrang.
 - **Anmeldemaske:** bei einer Veranstaltung die Checkbox **„Anmeldeformular auf dieser Seite anzeigen“** aktivieren. Nach dem Absenden erscheint die Bestätigung oder der Mailfehlerhinweis in der Anmeldekarte statt der Formularfelder und bleibt beim Neuladen erhalten.
 - **Einstellungen:** Footer, Einwilligungstext, Standard-Header, Anmelde-Empfänger und Social-Media-Linkliste ändern. Vier DE/EN-Mailvorlagen für Formularempfänger und Formularabsender unterstützen dynamisch ersetzte Marker; alle möglichen Marker sind dort mit Kurzbeschreibung aufgelistet. Der Bereich **Open Graph & Social Sharing** enthält Site-Name, Standard-Titel, Standard-Beschreibung, optionalen Twitter/X-Namen und ein Standard-OG-Bild.
-- **Anmeldungen:** suchen/filtern, Details lesen, CSV exportieren und bei einem Mailfehler erneut senden.
+- **Anmeldungen:** suchen/filtern, Details lesen, CSV exportieren und bei einem Mailfehler erneut senden. Über die Liste oder Detailansicht lassen sie sich nach einem Bestätigungsdialog endgültig löschen; die Löschaktion erfordert POST und ein gültiges CSRF-Token.
 
 Redaktionelles HTML wird mit einer Allowlist bereinigt. Skripte, Event-Handler, iframes und gefährliche URL-Schemata werden entfernt.
 
@@ -142,13 +142,13 @@ node tests/http.mjs
 node tests/http-content.mjs
 ```
 
-Die HTTP-Tests sichern eine vorhandene `.env` und stellen sie danach wieder her. Sie decken unter anderem Login, CSRF, DE/EN-Seiten, Registrierung und Bestätigung statt Formular, beide E-Mail-Wege, Admin-Einstellungen, Seiten speichern, CSV-Export, Meta-Tags sowie echte multipart-Uploads für Headerbilder und PDFs ab. Geprüft werden auch ungültige PDFs, beide PDF-Button-Positionen und der EN→DE-Fallback. E-Mails werden dabei nur protokolliert. Vorhandene OG- und PDF-Dateien werden gesichert; nur von den Tests neu erzeugte Dateien werden entfernt.
+Die HTTP-Tests sichern eine vorhandene `.env` und stellen sie danach wieder her. Sie decken unter anderem Login, CSRF, DE/EN-Seiten, Registrierung mit der tatsächlich gerenderten Seiten-ID und Bestätigung statt Formular, beide E-Mail-Wege, Admin-Einstellungen, Seiten speichern, CSV-Export, Meta-Tags sowie echte multipart-Uploads für Headerbilder und PDFs ab. Geprüft werden auch ungültige PDFs, beide PDF-Button-Positionen, der EN→DE-Fallback, PDF-Löschungen und das Löschen von Anmeldungen mit Bestätigungsdialog. E-Mails werden dabei nur protokolliert. Vorhandene OG- und PDF-Dateien werden gesichert; nur von den Tests neu erzeugte Dateien werden entfernt.
 
 ### Lokaler Stand dieser Umsetzung
 
 - PHP-Syntaxprüfung: **52 Dateien, 0 Fehler**.
 - Fachlogik mit SQLite: **50 Bestands- und 22 Feature-Prüfungen, 0 Fehler**.
-- HTTP-Abläufe: **19 Fixture- und 103 Content-Prüfungen, 0 Fehler**.
+- HTTP-Abläufe: **28 Fixture- und 111 Content-Prüfungen, 0 Fehler**.
 - Content und Assets: **20 Prüfungen, 0 Fehler** für 19 Seiten, 38 Sprachversionen und 58 Assets.
 - Editor-JavaScript: **11 Prüfungen, 0 Fehler**; `git diff --check` ohne Fehler.
 

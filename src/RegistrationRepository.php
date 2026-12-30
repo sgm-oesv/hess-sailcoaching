@@ -51,6 +51,12 @@ final class RegistrationRepository
         return (int) $this->db->lastInsertId();
     }
 
+    public function delete(int $id): void
+    {
+        $statement = $this->db->prepare('DELETE FROM registrations WHERE id = ?');
+        $statement->execute([$id]);
+    }
+
     public function find(int $id): ?array
     {
         $statement = $this->db->prepare('SELECT * FROM registrations WHERE id = ?');

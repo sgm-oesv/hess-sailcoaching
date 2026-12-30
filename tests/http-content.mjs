@@ -113,10 +113,12 @@ try {
   check(!response.text.match(/<title>[^<]*Zoom8 Sailing \/ Hess Sail Coaching/), 'Alter TYPO3-Titelzusatz ist nicht mehr im Seitentitel');
   const registrationToken = token(response.text);
   const started = response.text.match(/name="form_started" value="(\d+)"/)?.[1] ?? '';
+  const renderedPageId = response.text.match(/name="page_id" value="(\d+)"/)?.[1] ?? '';
+  check(renderedPageId === String(ids.event_id), 'Anmeldeformular enthält die echte Seiten-ID', `erwartet ${ids.event_id}, erhalten ${renderedPageId}`);
 
   await new Promise((resolve) => setTimeout(resolve, 2100));
   const registration = new URLSearchParams({
-    csrf_token: registrationToken, page_id: String(ids.event_id), language: 'en', form_started: started,
+    csrf_token: registrationToken, page_id: renderedPageId, language: 'en', form_started: started,
     name: 'Content Test', email: 'content-test@example.com', address: 'Testweg 1\n7100 Neusiedl',
     birth_date: '1988-05-12', boat_class: 'Onefly', preferred_date: 'Full period', charter_boat: '1', consent: '1', website: '',
   });
@@ -276,8 +278,9 @@ try {
   response = await request(`/index.php?route=admin/pages/edit&id=${ids.event_id}`);
   const pdfCsrf = token(response.text);
   check(response.text.includes('name="pdf_de"') && response.text.includes('name="pdf_en"')
-    && response.text.includes('Ohne englisches PDF wird automatisch das deutsche PDF als Fallback verwendet.'),
-  'Veranstaltungsformular enthält DE/EN-PDF-Uploads und den EN-Fallback-Hinweis');
+    && response.text.includes('Ohne englisches PDF wird automatisch das deutsche PDF als Fallback verwendet.')
+    && !response.text.includes('Ohne neuen Upload bleibt die bestehende Datei erhalten. Die PHP-Upload-Limits'),
+  'Veranstaltungsformular enthält PDF-Uploads und Fallback-Hinweis ohne den entfallenen Upload-Hinweis');
   const pdfFields = Object.fromEntries(eventSave.entries());
   response = await request('/index.php?route=admin/pages/save', {
     method: 'POST',
@@ -328,6 +331,44 @@ try {
     && !response.text.includes(`uploads/documents/${dePdf}`)
     && (response.text.match(/class="button pdf-button"/g) ?? []).length === 2,
   'Eigenes EN-PDF hat Vorrang vor dem DE-Fallback');
+
+  response = await request(`/index.php?route=admin/pages/edit&id=${ids.event_id}`);
+  const deleteCsrf = token(response.text);
+  check(response.text.includes('form="pdf-delete-de"') && response.text.includes('id="pdf-delete-de"')
+    && response.text.includes('form="pdf-delete-en"') && response.text.includes('id="pdf-delete-en"')
+    && response.text.includes('pdf-delete-button')
+    && response.text.indexOf('<form id="pdf-delete-de"') > response.text.indexOf('</form>'),
+  'PDF-Löschen-Symbole verknüpfen externe Formulare ohne Formularverschachtelung');
+
+  response = await request('/index.php?route=admin/pages/pdf-delete', post(new URLSearchParams({
+    id: String(ids.event_id), language: 'en',
+  })));
+  check(response.httpStatusCode === 419 && fs.existsSync(path.join(documentsDirectory, enPdf)),
+    'PDF-Löschen ohne CSRF-Token wird abgelehnt und lässt die Datei unverändert');
+
+  response = await request('/index.php?route=admin/pages/pdf-delete', post(new URLSearchParams({
+    csrf_token: deleteCsrf, id: String(ids.event_id), language: 'en',
+  })));
+  check(response.httpStatusCode === 302 && !fs.existsSync(path.join(documentsDirectory, enPdf)),
+    'EN-PDF wird aus der Datenbank und dem Upload-Verzeichnis gelöscht', `${response.httpStatusCode} ${response.errors}`);
+  response = await request(`/index.php?route=en/${ids.event_en_slug}`);
+  check(response.text.includes(`uploads/documents/${dePdf}`) && !response.text.includes(`uploads/documents/${enPdf}`)
+    && (response.text.match(/class="button pdf-button"/g) ?? []).length === 2,
+  'Nach dem Löschen des EN-PDFs greift automatisch wieder der DE-Fallback');
+
+  response = await request(`/index.php?route=admin/pages/edit&id=${ids.event_id}`);
+  const deDeleteCsrf = token(response.text);
+  response = await request('/index.php?route=admin/pages/pdf-delete', post(new URLSearchParams({
+    csrf_token: deDeleteCsrf, id: String(ids.event_id), language: 'de',
+  })));
+  check(response.httpStatusCode === 302 && !fs.existsSync(path.join(documentsDirectory, dePdf)),
+    'DE-PDF wird ebenfalls vollständig gelöscht', `${response.httpStatusCode} ${response.errors}`);
+  response = await request(`/index.php?route=de/${eventDeSlug}`);
+  check(!response.text.includes('class="button pdf-button"'),
+    'Ohne hinterlegtes PDF erscheinen keine PDF-Buttons');
+  response = await request(`/index.php?route=en/${ids.event_en_slug}`);
+  check(!response.text.includes('class="button pdf-button"'),
+    'EN zeigt ohne eigenes PDF und ohne DE-Fallback ebenfalls keine PDF-Buttons');
 
   const rowForTitle = (html, title) => html.split('<tr').slice(1)
     .map((row) => `<tr${row.split('</tr>')[0]}</tr>`)

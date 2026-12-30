@@ -105,6 +105,14 @@ final class AdminController
                 require_csrf();
                 $this->savePage();
                 return;
+            case 'admin/pages/pdf-delete':
+                if (!is_post()) {
+                    $this->methodNotAllowed();
+                    return;
+                }
+                require_csrf();
+                $this->deletePagePdf();
+                return;
             case 'admin/pages/delete':
                 if (!is_post()) {
                     $this->methodNotAllowed();
@@ -145,6 +153,14 @@ final class AdminController
                 }
                 require_csrf();
                 $this->resendRegistration();
+                return;
+            case 'admin/registrations/delete':
+                if (!is_post()) {
+                    $this->methodNotAllowed();
+                    return;
+                }
+                require_csrf();
+                $this->deleteRegistration();
                 return;
             case 'admin/settings':
                 if (is_post()) {
@@ -488,6 +504,31 @@ final class AdminController
         $this->uploads->deleteHeader($path);
     }
 
+    private function deletePagePdf(): void
+    {
+        $id = (int) ($_POST['id'] ?? 0);
+        $language = isset($_POST['language']) && is_string($_POST['language']) ? $_POST['language'] : '';
+        if ($id <= 0 || !in_array($language, ['de', 'en'], true)) {
+            $this->notFound();
+            return;
+        }
+        $page = $this->pages->findById($id);
+        if (!$page || $page['page_type'] !== 'event') {
+            $this->notFound();
+            return;
+        }
+
+        $pdfFile = $this->pages->clearPdf($id, $language);
+        if ($pdfFile === null) {
+            flash('error', 'Für diese Sprachversion ist kein PDF hinterlegt.');
+            redirect('admin/pages/edit?id=' . $id);
+        }
+
+        $this->uploads->deletePdf($pdfFile);
+        flash('success', 'Die PDF-Ausschreibung wurde gelöscht.');
+        redirect('admin/pages/edit?id=' . $id);
+    }
+
     private function deletePage(): void
     {
         $id = (int) ($_POST['id'] ?? 0);
@@ -549,6 +590,19 @@ final class AdminController
             flash('error', 'Mindestens eine E-Mail konnte nicht versendet werden. Details siehe Anmeldung.');
         }
         redirect('admin/registrations/view?id=' . $id);
+    }
+
+    private function deleteRegistration(): void
+    {
+        $id = (int) ($_POST['id'] ?? 0);
+        if (!$this->registrations->find($id)) {
+            $this->notFound();
+            return;
+        }
+
+        $this->registrations->delete($id);
+        flash('success', 'Die Anmeldung #' . $id . ' wurde endgültig gelöscht.');
+        redirect('admin/registrations');
     }
 
     private function exportRegistrations(): void

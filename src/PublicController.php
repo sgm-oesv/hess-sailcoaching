@@ -97,7 +97,8 @@ final class PublicController
             if ($fullPage) {
                 $translation = $fullPage['translations'][$language] ?? null;
                 if ($translation) {
-                    $page = array_merge($fullPage, $translation);
+                    // Die translations-ID darf nicht die ID der eigentlichen Seite ersetzen.
+                    $page = array_merge($fullPage, $translation, ['id' => (int) $fullPage['id']]);
                 }
             }
         }

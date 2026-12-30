@@ -319,6 +319,35 @@ final class PageRepository
         }
     }
 
+    public function clearPdf(int $id, string $language): ?string
+    {
+        if (!in_array($language, ['de', 'en'], true)) {
+            throw new \InvalidArgumentException('Ungültige Sprache.');
+        }
+
+        $this->db->beginTransaction();
+        try {
+            $statement = $this->db->prepare('SELECT pdf_file FROM page_translations WHERE page_id = ? AND language = ?');
+            $statement->execute([$id, $language]);
+            $pdfFile = $statement->fetchColumn();
+            if (!is_string($pdfFile) || trim($pdfFile) === '') {
+                $this->db->commit();
+                return null;
+            }
+
+            $update = $this->db->prepare('UPDATE page_translations SET pdf_file = NULL WHERE page_id = ? AND language = ?');
+            $update->execute([$id, $language]);
+            $this->db->commit();
+
+            return $pdfFile;
+        } catch (\Throwable $exception) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
     public function setPublished(int $id, bool $published): bool
     {
         $statement = $this->db->prepare('UPDATE pages SET is_published = ?, updated_at = ? WHERE id = ?');
