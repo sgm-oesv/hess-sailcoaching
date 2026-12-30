@@ -280,9 +280,11 @@ try {
   response = await request(`/index.php?route=admin/pages/edit&id=${ids.event_id}`);
   const pdfCsrf = token(response.text);
   check(response.text.includes('name="pdf_de"') && response.text.includes('name="pdf_en"')
+    && response.text.includes('Der Marker <code>###AUSSCHREIBUNG###</code>')
+    && response.text.includes('Der Editor-Button „PDF-Ausschreibung“ fügt den Marker an der Cursorposition ein.')
     && response.text.includes('Ohne englisches PDF wird automatisch das deutsche PDF als Fallback verwendet.')
     && !response.text.includes('Ohne neuen Upload bleibt die bestehende Datei erhalten. Die PHP-Upload-Limits'),
-  'Veranstaltungsformular enthält PDF-Uploads und Fallback-Hinweis ohne den entfallenen Upload-Hinweis');
+  'Veranstaltungsformular enthält PDF-Uploads, Marker- und Fallback-Hinweis ohne den entfallenen Upload-Hinweis');
   const pdfFields = Object.fromEntries(eventSave.entries());
   response = await request('/index.php?route=admin/pages/save', {
     method: 'POST',

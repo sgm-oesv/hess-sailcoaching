@@ -63,6 +63,7 @@
                 <?php endif; ?>
                 <input id="pdf-<?= $language ?>" type="file" name="pdf_<?= $language ?>" accept="application/pdf,.pdf">
                 <small>PDF, maximal 20 MB.</small>
+                <small>Der Marker <code>###AUSSCHREIBUNG###</code> wird im Frontend an der gewünschten Stelle im Seiteninhalt durch den PDF-Download-Button ersetzt; ohne PDF erfolgt keine Ausgabe. Der Editor-Button „PDF-Ausschreibung“ fügt den Marker an der Cursorposition ein.</small>
                 <?php if ($language === 'en'): ?><small>Ohne englisches PDF wird automatisch das deutsche PDF als Fallback verwendet.</small><?php endif; ?>
             </div>
             <div class="form-field rich-text-field" data-rich-text data-editor-guidelines data-editor-prospectus>
