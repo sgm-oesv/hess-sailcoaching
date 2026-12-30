@@ -465,9 +465,23 @@ try {
   response = await request('/setup.php');
   check(response.httpStatusCode === 200 && response.text.includes('4. Admin-Benutzer anlegen'),
     'Setup bietet den wiederholbaren Admin-Schritt', `${response.httpStatusCode} ${response.errors}`);
+  const setupButton = (action) => response.text.match(new RegExp(`<button[^>]*name="action" value="${action}"[^>]*>`))?.[0] ?? '';
+  check(['diagnose', 'migrate', 'import', 'disable'].every((action) => setupButton(action).includes('formnovalidate'))
+    && !setupButton('create_admin').includes('formnovalidate'),
+  'Nur der Admin-Schritt erzwingt die Browser-Validierung der Admin-Felder');
+
+  response = await request('/setup.php', post(new URLSearchParams({
+    setup_token: setupToken, action: 'migrate', admin_email: '', admin_name: '', admin_password: '', admin_password_confirm: '',
+  })));
+  check(response.httpStatusCode === 200 && response.text.includes('Datenbankschema ist angelegt beziehungsweise aktuell.'),
+    'Migration funktioniert ohne Daten aus dem Admin-Schritt', `${response.httpStatusCode} ${response.errors}`);
 
   response = await createSetupAdmin('wrong@example.com', 'Wrong Token', 'wrong-password-123', 'wrong-setup-token');
   check(response.httpStatusCode === 403, 'Setup-Admin ohne korrektes Token wird abgelehnt');
+
+  response = await createSetupAdmin('noname@example.com', '', 'noname-password-123');
+  check(response.text.includes('Bitte geben Sie einen Namen ein.'),
+    'Admin-Anlage ohne Namen wird serverseitig abgelehnt', `${response.httpStatusCode} ${response.errors}`);
 
   response = await createSetupAdmin('second@example.com', 'Second Admin', 'second-password-123');
   check(response.httpStatusCode === 200 && response.text.includes('Admin-Benutzer wurde angelegt'),

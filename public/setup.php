@@ -224,6 +224,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     break;
 
                 case 'create_admin':
+                    if ($adminName === '') {
+                        throw new InvalidArgumentException('Bitte geben Sie einen Namen ein.');
+                    }
+                    if (mb_strlen($adminName) > 190) {
+                        throw new InvalidArgumentException('Der Name darf höchstens 190 Zeichen lang sein.');
+                    }
                     $password = setup_post_string('admin_password', false);
                     $confirmation = setup_post_string('admin_password_confirm', false);
                     if ($password !== $confirmation) {
@@ -294,20 +300,20 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
         <section>
             <h2>1. Verbindung und Tabellen prüfen</h2>
-            <button type="submit" name="action" value="diagnose">Diagnose ausführen</button>
+            <button type="submit" name="action" value="diagnose" formnovalidate>Diagnose ausführen</button>
         </section>
 
         <section>
             <h2>2. Datenbankschema anlegen</h2>
             <p class="small">Vorher bitte ein Backup der Datenbank erstellen, falls bereits Daten vorhanden sind.</p>
-            <button type="submit" name="action" value="migrate">Schema jetzt anlegen/aktualisieren</button>
+            <button type="submit" name="action" value="migrate" formnovalidate>Schema jetzt anlegen/aktualisieren</button>
         </section>
 
         <section>
             <h2>3. Inhalte importieren</h2>
             <label><input type="checkbox" name="confirm_import" value="yes"> Ich habe ein Backup und möchte die mitgelieferten Inhalte importieren.</label>
             <label><input type="checkbox" name="confirm_overwrite" value="yes"> Falls bereits Seiten vorhanden sind, dürfen diese und die Einstellungen aktualisiert werden.</label>
-            <button type="submit" name="action" value="import">Inhalte jetzt importieren</button>
+            <button type="submit" name="action" value="import" formnovalidate>Inhalte jetzt importieren</button>
         </section>
 
         <section>
@@ -323,7 +329,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         <section>
             <h2>5. Setup abschließen</h2>
             <p class="small">Erst wenn keine weiteren Admin-Benutzer mehr angelegt werden sollen: Danach reagiert diese Seite mit 404. Löschen Sie anschließend <code>public/setup.php</code> und den Eintrag <code>SETUP_TOKEN</code> aus der <code>.env</code>.</p>
-            <button class="danger" type="submit" name="action" value="disable">Setup jetzt dauerhaft deaktivieren</button>
+            <button class="danger" type="submit" name="action" value="disable" formnovalidate>Setup jetzt dauerhaft deaktivieren</button>
         </section>
     </form>
     <?php endif; ?>

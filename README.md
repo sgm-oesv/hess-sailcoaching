@@ -69,7 +69,7 @@ Node.js wird **nicht** für die Produktivwebsite benötigt. Es wird nur für opt
 
    Ohne `ADMIN_PASSWORD` wird ein einmaliges zufälliges Passwort ausgegeben. Alternativ kann `ADMIN_PASSWORD` in der Server-Umgebung gesetzt werden. Der Login liegt unter `/admin`.
 
-   Alternativ kann das ausdrücklich bereitgestellte, token-geschützte Web-Setup unter `/setup.php` verwendet werden. Voraussetzung ist ein `SETUP_TOKEN` mit mindestens 32 Zeichen in der `.env` und eine nicht vorhandene `storage/setup.lock`. Unter **„4. Admin-Benutzer anlegen“** können mehrere Benutzer nacheinander erstellt werden; eine bereits vorhandene E-Mail-Adresse wird nicht überschrieben. Erst nach dem Anlegen aller gewünschten Zugänge das Setup deaktivieren und anschließend `public/setup.php` sowie `SETUP_TOKEN` entfernen.
+   Alternativ kann das ausdrücklich bereitgestellte, token-geschützte Web-Setup unter `/setup.php` verwendet werden. Voraussetzung ist ein `SETUP_TOKEN` mit mindestens 32 Zeichen in der `.env` und eine nicht vorhandene `storage/setup.lock`. Unter **„4. Admin-Benutzer anlegen“** können mehrere Benutzer nacheinander erstellt werden; eine bereits vorhandene E-Mail-Adresse wird nicht überschrieben. Diagnose, Migration, Import und Deaktivierung sind unabhängig von den Admin-Feldern; diese werden nur bei der Admin-Anlage validiert. Erst nach dem Anlegen aller gewünschten Zugänge das Setup deaktivieren und anschließend `public/setup.php` sowie `SETUP_TOKEN` entfernen.
 
    Passwort zurücksetzen:
 
@@ -148,7 +148,7 @@ Die HTTP-Tests sichern eine vorhandene `.env` und stellen sie danach wieder her.
 
 - PHP-Syntaxprüfung: **52 Dateien, 0 Fehler**.
 - Fachlogik mit SQLite: **50 Bestands- und 22 Feature-Prüfungen, 0 Fehler**.
-- HTTP-Abläufe: **19 Fixture- und 100 Content-Prüfungen, 0 Fehler**.
+- HTTP-Abläufe: **19 Fixture- und 103 Content-Prüfungen, 0 Fehler**.
 - Content und Assets: **20 Prüfungen, 0 Fehler** für 19 Seiten, 38 Sprachversionen und 58 Assets.
 - Editor-JavaScript: **11 Prüfungen, 0 Fehler**; `git diff --check` ohne Fehler.
 
