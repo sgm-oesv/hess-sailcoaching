@@ -639,7 +639,7 @@ final class AdminController
             'settings' => $this->settings->all(),
             'socialLinks' => $this->settings->socialLinks(),
             'errors' => $errors,
-            'mailTransport' => (string) config('mail.transport', 'mail'),
+            'mailTransport' => (string) config('mail.transport', 'smtp'),
         ]);
     }
 

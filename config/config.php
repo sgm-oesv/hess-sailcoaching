@@ -31,7 +31,7 @@ return [
         'sqlite_path' => $env('DB_SQLITE_PATH', 'storage/database.sqlite'),
     ],
     'mail' => [
-        'transport' => strtolower($env('MAIL_TRANSPORT', 'mail') ?? 'mail'),
+        'transport' => strtolower($env('MAIL_TRANSPORT', 'smtp') ?? 'smtp'),
         'from_address' => $env('MAIL_FROM_ADDRESS', 'no-reply@example.com'),
         'from_name' => $env('MAIL_FROM_NAME', 'Hess Sailcoaching'),
         'log_path' => $env('MAIL_LOG_PATH', 'storage/logs/mail.log'),

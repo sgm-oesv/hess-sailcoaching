@@ -13,18 +13,11 @@ final class Mailer
 {
     public static array $sentMessages = [];
 
-    private ?Closure $mailFunction;
     private ?Closure $smtpFactory;
-    private ?Closure $symfonyFactory;
 
-    public function __construct(
-        ?Closure $mailFunction = null,
-        ?Closure $smtpFactory = null,
-        ?Closure $symfonyFactory = null
-    ) {
-        $this->mailFunction = $mailFunction;
+    public function __construct(?Closure $smtpFactory = null)
+    {
         $this->smtpFactory = $smtpFactory;
-        $this->symfonyFactory = $symfonyFactory;
     }
 
     public function send(string $to, string $subject, string $textBody): void
@@ -36,7 +29,7 @@ final class Mailer
             throw new RuntimeException('Ungültiger E-Mail-Betreff.');
         }
 
-        $transport = strtolower((string) config('mail.transport', 'mail'));
+        $transport = strtolower((string) config('mail.transport', 'smtp'));
         $message = [
             'to' => $to,
             'subject' => $subject,
@@ -77,39 +70,8 @@ final class Mailer
             $this->sendSmtp($to, $subject, $textBody);
             return;
         }
-        if ($transport === 'symfony') {
-            $this->sendSymfony($to, $subject, $textBody);
-            return;
-        }
-        if ($transport !== 'mail') {
-            throw new RuntimeException('Unbekannter Mail-Transport: ' . $transport);
-        }
 
-        $fromAddress = trim((string) config('mail.from_address', 'no-reply@example.com'));
-        $fromName = trim((string) config('mail.from_name', 'Hess Sailcoaching'));
-        if (!filter_var($fromAddress, FILTER_VALIDATE_EMAIL)) {
-            throw new RuntimeException('Ungültige Absenderadresse.');
-        }
-        if (preg_match('/[\r\n]/', $fromName)) {
-            throw new RuntimeException('Ungültiger Absendername.');
-        }
-
-        $encodedSubject = mb_encode_mimeheader($subject, 'UTF-8', 'B', "\r\n");
-        $encodedFromName = $fromName !== '' ? mb_encode_mimeheader($fromName, 'UTF-8', 'B', "\r\n") : '';
-        $from = $encodedFromName !== '' ? $encodedFromName . ' <' . $fromAddress . '>' : $fromAddress;
-        $headers = implode("\r\n", [
-            'MIME-Version: 1.0',
-            'Content-Type: text/plain; charset=UTF-8',
-            'Content-Transfer-Encoding: 8bit',
-            'From: ' . $from,
-        ]);
-
-        $sent = $this->mailFunction !== null
-            ? ($this->mailFunction)($to, $encodedSubject, $textBody, $headers)
-            : mail($to, $encodedSubject, $textBody, $headers);
-        if (!$sent) {
-            throw new RuntimeException('Die E-Mail konnte mit mail() nicht versendet werden.');
-        }
+        throw new RuntimeException('Unbekannter Mail-Transport: ' . $transport);
     }
 
     private function sendSmtp(string $to, string $subject, string $textBody): void
@@ -161,25 +123,6 @@ final class Mailer
             $message = trim($this->redactSmtpSecrets((string) ($mail->ErrorInfo ?? ''), $username, $password));
             throw new RuntimeException(
                 'SMTP-Versand fehlgeschlagen: ' . ($message !== '' ? $message : 'Unbekannter Fehler.')
-            );
-        }
-    }
-
-    private function sendSymfony(string $to, string $subject, string $textBody): void
-    {
-        $settings = $this->smtpSettings();
-        $username = $settings['username'];
-        $password = $settings['password'];
-
-        try {
-            $adapter = $this->symfonyFactory !== null
-                ? ($this->symfonyFactory)()
-                : new SymfonyMailerAdapter();
-            $adapter->send($settings, $to, $subject, $textBody);
-        } catch (Throwable $exception) {
-            $message = trim($this->redactSmtpSecrets($exception->getMessage(), $username, $password));
-            throw new RuntimeException(
-                'Symfony-Versand fehlgeschlagen: ' . ($message !== '' ? $message : 'Unbekannter Fehler.')
             );
         }
     }

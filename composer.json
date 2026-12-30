@@ -10,8 +10,7 @@
     "ext-openssl": "*",
     "ext-pdo": "*",
     "ext-pdo_mysql": "*",
-    "phpmailer/phpmailer": "^6.9",
-    "symfony/mailer": "^6.4 || ^7.0"
+    "phpmailer/phpmailer": "^6.9"
   },
   "autoload": {
     "psr-4": {
