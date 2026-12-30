@@ -233,6 +233,51 @@ try {
         && $storedEvent['translations']['en']['pdf_file'] === $enPdf,
         'Speichern ohne PDF-Schlüssel erhält bestehende PDFs etwa beim Seed');
 
+    $saveEventContent = static function (string $content) use ($pages, $eventId): void {
+        $event = $pages->findById($eventId);
+        $translations = [];
+        foreach (['de', 'en'] as $language) {
+            $translation = $event['translations'][$language];
+            $translations[$language] = [
+                'title' => $translation['title'],
+                'slug' => $translation['slug'],
+                'header_image' => $translation['header_image'],
+                'pdf_file' => $translation['pdf_file'],
+                'content' => $content,
+                'meta_description' => $translation['meta_description'],
+            ];
+        }
+        $pages->save($event, $translations, $eventId);
+    };
+    $saveEventContent('<p>Vorher</p><p>###AUSSCHREIBUNG###</p><p>Nachher</p>');
+    $deHtml = $render('de/training/gardasee');
+    $enHtml = $render('en/training/lake-garda');
+    $check(!str_contains($deHtml, '###AUSSCHREIBUNG###')
+        && substr_count($deHtml, 'class="button pdf-button"') === 2
+        && substr_count($deHtml, $dePdf) === 2,
+        'DE-Marker wird durch den PDF-Download-Button ersetzt');
+    $check(!str_contains($enHtml, '###AUSSCHREIBUNG###')
+        && substr_count($enHtml, 'class="button pdf-button"') === 2
+        && substr_count($enHtml, $enPdf) === 2,
+        'EN-Marker verwendet das eigene englische PDF');
+    $homeHtml = $render('de/home');
+    $check(!str_contains($homeHtml, '###AUSSCHREIBUNG###'),
+        'Marker erscheint nicht in Veranstaltungskarten-Auszügen');
+
+    $saveEventPdfs($dePdf, null);
+    $enHtml = $render('en/training/lake-garda');
+    $check(!str_contains($enHtml, '###AUSSCHREIBUNG###')
+        && substr_count($enHtml, $dePdf) === 2 && !str_contains($enHtml, $enPdf),
+        'EN-Marker verwendet ohne eigenes PDF den DE-Fallback');
+
+    $saveEventPdfs(null, null);
+    $deHtml = $render('de/training/gardasee');
+    $enHtml = $render('en/training/lake-garda');
+    $check(!str_contains($deHtml, '###AUSSCHREIBUNG###') && !str_contains($enHtml, '###AUSSCHREIBUNG###')
+        && !str_contains($deHtml, 'class="button pdf-button"')
+        && !str_contains($enHtml, 'class="button pdf-button"'),
+        'Ohne PDF werden Marker und PDF-Buttons nicht ausgegeben');
+
     $_GET['sent'] = '1';
     $confirmationHtml = $render('en/training/lake-garda');
     $check(str_contains($confirmationHtml, 'registration-confirmation')

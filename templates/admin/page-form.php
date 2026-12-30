@@ -69,7 +69,7 @@
                 <label for="content-<?= $language ?>">Inhalt</label>
                 <textarea id="content-<?= $language ?>" name="content_<?= $language ?>" rows="18" data-rich-text-source><?= e($translation['content']) ?></textarea>
                 <div class="rich-text-editor" data-rich-text-editor contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true" hidden><?= sanitize_html($translation['content']) ?></div>
-                <small>Der Editor unterstützt Überschriften, Absätze, Listen, Links und einfache Tabellen. „HG:orange“ rahmt den aktuellen Absatz als Teilnahmehinweise ein. Beim Speichern werden Skripte und event-Handler entfernt.</small>
+                <small>Der Editor unterstützt Überschriften, Absätze, Listen, Links und einfache Tabellen. „HG:orange“ rahmt den aktuellen Absatz als Teilnahmehinweise ein. Der Marker <code>###AUSSCHREIBUNG###</code> wird im Frontend durch den PDF-Download-Button ersetzt; ohne PDF bleibt er unsichtbar. Beim Speichern werden Skripte und event-Handler entfernt.</small>
             </div>
         </section>
     <?php endforeach; ?>

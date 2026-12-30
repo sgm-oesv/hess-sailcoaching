@@ -7,7 +7,7 @@ Responsiver Relaunch der öffentlichen Website **hess-sailcoaching.com** als eig
 - **19 kanonische Seiten mit 38 Sprachversionen** (DE/EN), davon 12 Veranstaltungen.
 - Seitentitel, Slug, Meta-Beschreibung, HTML-Inhalt und **eigenes Headerbild je Seite und Sprache**.
 - Veranstaltungen mit Start, Ende, Ort, optionaler **Anmeldemaske** und **PDF-Ausschreibung je Sprache**. Fehlt das EN-PDF, wird das DE-PDF als Fallback verwendet.
-- PDF-Buttons mit PDF-Symbol erscheinen in der Veranstaltungs-Fact-Box und direkt vor den Teilnehmerrichtlinien.
+- PDF-Buttons mit PDF-Symbol erscheinen in der Veranstaltungs-Fact-Box und direkt vor den Teilnehmerrichtlinien. Der Inhalts-Marker `###AUSSCHREIBUNG###` erzeugt den Button zusätzlich an einer frei wählbaren Stelle; ohne PDF bleibt er unsichtbar.
 - Anmeldefelder entsprechend der Bestandsseite: Name, Adresse, E-Mail, Geburtsdatum, Bootsklasse, Charterboot und Wunschtermin – ergänzt um eine Pflicht-Einwilligung.
 - Anmeldungen werden **zuerst in MySQL gespeichert**. Danach werden eine Benachrichtigung an die im Admin hinterlegte Adresse und eine Bestätigung an die anmeldende Person über PHP `mail()` versendet. Im Anmeldebereich erscheint die Bestätigung anschließend statt der Formularfelder.
 - Admin-Übersicht mit Filter, Detailansicht, **CSV-Export**, erneutem E-Mail-Versand und **Löschen mit Bestätigungsdialog**. Fehler werden pro E-Mail protokolliert.
@@ -100,7 +100,7 @@ Unter **Einstellungen → E-Mail-Vorlagen** lassen sich vier reine Textvorlagen 
 - **Admin-Suche:** Die Seitenliste filtert über das Suchfeld nach DE/EN-Titel, Slug, Seitentyp, Ort und Status.
 - **Teilnahmehinweise:** Der Button **„HG:orange“** im Seiteninhalt-Editor rahmt den aktuellen Absatz mit `class="participation-guidelines"` ein und entfernt die Markierung bei erneuter Auswahl.
 - **Headerbilder:** pro Sprachversion hochladen; JPEG, PNG, WebP und GIF bis 5 MB. Dateiname und MIME-Typ werden serverseitig geprüft. Für Social Sharing werden nach Möglichkeit JPEG-Varianten mit **1200×630** (Open Graph) und **1200×675** (Twitter/X) erzeugt.
-- **PDF-Ausschreibungen:** bei Veranstaltungen pro Sprache ein PDF bis 20 MB hochladen. MIME-Typ und PDF-Signatur werden geprüft. Vorhandene PDFs lassen sich je Sprache über das Löschen-Symbol entfernen. Das Frontend zeigt den Button **„PDF-Ausschreibung“** mit PDF-Symbol in der Fact-Box und vor den Teilnehmerrichtlinien. Ohne EN-PDF wird das DE-PDF verwendet; ein eigenes EN-PDF hat Vorrang.
+- **PDF-Ausschreibungen:** bei Veranstaltungen pro Sprache ein PDF bis 20 MB hochladen. MIME-Typ und PDF-Signatur werden geprüft. Vorhandene PDFs lassen sich je Sprache über das Löschen-Symbol entfernen. Das Frontend zeigt den Button **„PDF-Ausschreibung“** mit PDF-Symbol in der Fact-Box und vor den Teilnehmerrichtlinien. Der Marker `###AUSSCHREIBUNG###` im Inhalt platziert ihn zusätzlich an der gewünschten Stelle und wird ohne PDF entfernt. Ohne EN-PDF wird das DE-PDF verwendet; ein eigenes EN-PDF hat Vorrang.
 - **Anmeldemaske:** bei einer Veranstaltung die Checkbox **„Anmeldeformular auf dieser Seite anzeigen“** aktivieren. Nach dem Absenden erscheint die Bestätigung oder der Mailfehlerhinweis in der Anmeldekarte statt der Formularfelder und bleibt beim Neuladen erhalten.
 - **Einstellungen:** Footer, Einwilligungstext, Standard-Header, Anmelde-Empfänger und Social-Media-Linkliste ändern. Vier DE/EN-Mailvorlagen für Formularempfänger und Formularabsender unterstützen dynamisch ersetzte Marker; alle möglichen Marker sind dort mit Kurzbeschreibung aufgelistet. Der Bereich **Open Graph & Social Sharing** enthält Site-Name, Standard-Titel, Standard-Beschreibung, optionalen Twitter/X-Namen und ein Standard-OG-Bild.
 - **Anmeldungen:** suchen/filtern, Details lesen, CSV exportieren und bei einem Mailfehler erneut senden. Über die Liste oder Detailansicht lassen sie sich nach einem Bestätigungsdialog endgültig löschen; die Löschaktion erfordert POST und ein gültiges CSRF-Token.
@@ -123,7 +123,7 @@ php tests/run.php
 php tests/feature-run.php
 ```
 
-`tests/run.php` und `tests/feature-run.php` verwenden separate SQLite-Testdatenbanken und für Bestandstests den `array`-Mailtransport. Dafür wird lokal `pdo_sqlite` benötigt; produktiv bleibt MySQL die Ziel-Datenbank. Die Tests decken HTML-Tidy, Open Graph, native `mail()`-Header und Fehlerfälle, alle vier Mailvorlagen samt Marker-Ersetzung, PDF-Speicherung und -Fallbacks, Bestätigungsanzeige sowie die wiederholbare PDF-Migration ab. Temporäre Testdateien werden aufgeräumt.
+`tests/run.php` und `tests/feature-run.php` verwenden separate SQLite-Testdatenbanken und für Bestandstests den `array`-Mailtransport. Dafür wird lokal `pdo_sqlite` benötigt; produktiv bleibt MySQL die Ziel-Datenbank. Die Tests decken HTML-Tidy, Open Graph, native `mail()`-Header und Fehlerfälle, alle vier Mailvorlagen samt Marker-Ersetzung, PDF-Speicherung und -Fallbacks, den Inhalts-Marker `###AUSSCHREIBUNG###` inklusive Sprach-Fallback und leerer Ausgabe, Bestätigungsanzeige sowie die wiederholbare PDF-Migration ab. Temporäre Testdateien werden aufgeräumt.
 
 ### Content und Assets
 
@@ -147,7 +147,7 @@ Die HTTP-Tests sichern eine vorhandene `.env` und stellen sie danach wieder her.
 ### Lokaler Stand dieser Umsetzung
 
 - PHP-Syntaxprüfung: **52 Dateien, 0 Fehler**.
-- Fachlogik mit SQLite: **50 Bestands- und 22 Feature-Prüfungen, 0 Fehler**.
+- Fachlogik mit SQLite: **51 Bestands- und 27 Feature-Prüfungen, 0 Fehler**.
 - HTTP-Abläufe: **28 Fixture- und 111 Content-Prüfungen, 0 Fehler**.
 - Content und Assets: **20 Prüfungen, 0 Fehler** für 19 Seiten, 38 Sprachversionen und 58 Assets.
 - Editor-JavaScript: **11 Prüfungen, 0 Fehler**; `git diff --check` ohne Fehler.

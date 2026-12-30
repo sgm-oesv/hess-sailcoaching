@@ -5,7 +5,8 @@ $dateText = format_date($start, $lang);
 if ($end && $end !== $start) {
     $dateText .= ' – ' . format_date($end, $lang);
 }
-$excerpt = mb_strimwidth(trim(preg_replace('/\s+/', ' ', strip_tags((string) ($event['content'] ?? ''))) ?? ''), 0, 170, '…');
+$content = str_replace('###AUSSCHREIBUNG###', '', (string) ($event['content'] ?? ''));
+$excerpt = mb_strimwidth(trim(preg_replace('/\s+/', ' ', strip_tags($content)) ?? ''), 0, 170, '…');
 ?>
 <article class="card">
     <?php if (!empty($event['header_image'])): ?>

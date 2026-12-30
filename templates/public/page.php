@@ -13,6 +13,9 @@ if ($page && ($page['page_type'] ?? '') === 'event' && !empty($pdfFile)) {
         1
     ) ?? $pageContent;
 }
+
+// Der redaktionelle Marker wird auch ohne PDF entfernt, damit kein Platzhalter sichtbar bleibt.
+$pageContent = str_replace('###AUSSCHREIBUNG###', $pdfButton, $pageContent);
 ?>
 <?php if (!$page): ?>
     <div class="empty-state">

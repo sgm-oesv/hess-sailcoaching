@@ -127,6 +127,8 @@ $check(substr_count($tidied, '<li>') === 2 && substr_count($tidied, '</li>') ===
 $check(str_contains($tidied, 'class="participation-guidelines"') && str_contains($tidied, '<strong>Fett</strong>') && str_contains($tidied, '<em>kursiv</em>'), 'HTML-Tidy erhält erlaubte Formatierungen und participation-guidelines');
 $tidiedSafe = $htmlTidy->tidy($sanitizer->sanitize('<p onclick="alert(1)">Text<script>alert(2)</script></p>'));
 $check(!str_contains($tidiedSafe, '<script') && !str_contains($tidiedSafe, 'onclick') && str_contains($tidiedSafe, 'Text'), 'Sanitizing läuft vor HTML-Tidy und entfernt aktive Inhalte');
+$markerHtml = $htmlTidy->tidy($sanitizer->sanitize('<p>###AUSSCHREIBUNG###</p>'));
+$check(str_contains($markerHtml, '###AUSSCHREIBUNG###'), 'Ausschreibungs-Marker bleibt bei der Content-Bereinigung erhalten');
 
 $registrations = new RegistrationRepository();
 $service = new RegistrationService($pages, $registrations, $settings, new Mailer());
