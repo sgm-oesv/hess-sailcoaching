@@ -129,6 +129,11 @@ try {
 
   response = await request('/index.php?route=en/training/lake-garda&sent=1');
   check(response.httpStatusCode === 200 && response.text.includes('Thank you! Your registration has been submitted.'), 'Erfolgsmeldung wird angezeigt', response.errors);
+  check(response.text.includes('registration-confirmation') && !response.text.includes('<form class="registration-form"'),
+    'Bestätigung ersetzt die Formularfelder im Anmeldebereich');
+  response = await request('/index.php?route=en/training/lake-garda&sent=1');
+  check(response.text.includes('registration-confirmation') && !response.text.includes('<form class="registration-form"'),
+    'Bestätigung bleibt beim Neuladen erhalten, ohne das Formular wieder anzuzeigen');
 
   const mailLines = fs.readFileSync(path.join(root, 'storage/http-mail.log'), 'utf8').trim().split('\n').filter(Boolean);
   const mails = mailLines.map((line) => JSON.parse(line));

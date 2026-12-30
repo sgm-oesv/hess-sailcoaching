@@ -281,6 +281,7 @@ final class AdminController
 
         $translations = [];
         $newUploads = [];
+        $newPdfUploads = [];
         try {
             foreach (['de', 'en'] as $language) {
                 $translation = $form['translations'][$language];
@@ -291,10 +292,19 @@ final class AdminController
                     $newUploads[$language] = $headerImage;
                 }
                 $this->openGraphImages->ensureVariants($headerImage);
+                $pdfFile = $existing['translations'][$language]['pdf_file'] ?? null;
+                if ($form['page_type'] === 'event') {
+                    $pdf = $_FILES['pdf_' . $language] ?? ['error' => UPLOAD_ERR_NO_FILE];
+                    if (($pdf['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                        $pdfFile = $this->uploads->uploadPdf($pdf);
+                        $newPdfUploads[$language] = $pdfFile;
+                    }
+                }
                 $translations[$language] = [
                     'title' => $translation['title'],
                     'slug' => $translation['slug'],
                     'header_image' => $headerImage,
+                    'pdf_file' => $pdfFile,
                     'content' => $this->htmlTidy->tidy($this->sanitizer->sanitize($translation['content'])),
                     'meta_description' => $translation['meta_description'],
                 ];
@@ -302,6 +312,9 @@ final class AdminController
         } catch (Throwable $exception) {
             foreach ($newUploads as $path) {
                 $this->deleteImage($path);
+            }
+            foreach ($newPdfUploads as $path) {
+                $this->uploads->deletePdf($path);
             }
             $this->renderPageForm($id, ['upload' => $exception->getMessage()]);
             return;
@@ -312,6 +325,9 @@ final class AdminController
         } catch (Throwable $exception) {
             foreach ($newUploads as $path) {
                 $this->deleteImage($path);
+            }
+            foreach ($newPdfUploads as $path) {
+                $this->uploads->deletePdf($path);
             }
             error_log($exception->getMessage());
             $message = config('app.env') !== 'production'
@@ -326,6 +342,11 @@ final class AdminController
             $newImage = $translations[$language]['header_image'];
             if (isset($newUploads[$language]) && $oldImage !== $newImage) {
                 $this->deleteImage($oldImage);
+            }
+            $oldPdf = $existing['translations'][$language]['pdf_file'] ?? null;
+            $newPdf = $translations[$language]['pdf_file'];
+            if (isset($newPdfUploads[$language]) && $oldPdf !== $newPdf) {
+                $this->uploads->deletePdf($oldPdf);
             }
         }
         flash('success', 'Die Seite wurde gespeichert.');
@@ -478,6 +499,7 @@ final class AdminController
         $this->pages->delete($id);
         foreach ($page['translations'] as $translation) {
             $this->deleteImage($translation['header_image'] ?? null);
+            $this->uploads->deletePdf($translation['pdf_file'] ?? null);
         }
         flash('success', 'Die Seite wurde gelöscht. Vorhandene Anmeldungen bleiben gespeichert.');
         redirect('admin/pages');
@@ -563,8 +585,7 @@ final class AdminController
             'settings' => $this->settings->all(),
             'socialLinks' => $this->settings->socialLinks(),
             'errors' => $errors,
-            'mailTransport' => (string) config('mail.transport', 'smtp'),
-            'smtpHost' => (string) config('mail.smtp.host', ''),
+            'mailTransport' => (string) config('mail.transport', 'mail'),
         ]);
     }
 
@@ -603,6 +624,18 @@ final class AdminController
             }
         }
 
+        $mailTemplates = [];
+        foreach (['notification' => 'Benachrichtigung', 'confirmation' => 'Bestätigung'] as $type => $label) {
+            foreach (['de' => 'DE', 'en' => 'EN'] as $language => $languageLabel) {
+                $key = 'mail_template_' . $type . '_' . $language;
+                $template = trim((string) ($_POST[$key] ?? ''));
+                if (mb_strlen($template) > 10000) {
+                    $errors[$key] = $label . ' (' . $languageLabel . ') darf höchstens 10.000 Zeichen lang sein.';
+                }
+                $mailTemplates[$key] = $template;
+            }
+        }
+
         $socialLinks = [];
         $platforms = $_POST['social_platform'] ?? [];
         $urls = $_POST['social_url'] ?? [];
@@ -638,6 +671,7 @@ final class AdminController
             'og_twitter_site' => $ogTwitterSite,
             'social_links' => json_encode($socialLinks, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
         ];
+        $values = array_merge($values, $mailTemplates);
         $oldDefaultImage = $this->settings->get('default_header_image');
         $oldOgImage = $this->settings->get('og_default_image');
         $newDefaultImage = null;
@@ -715,6 +749,7 @@ final class AdminController
                 'title' => $translation['title'] ?? '',
                 'slug' => $translation['slug'] ?? '',
                 'header_image' => $translation['header_image'] ?? '',
+                'pdf_file' => $translation['pdf_file'] ?? '',
                 'content' => $translation['content'] ?? '',
                 'meta_description' => $translation['meta_description'] ?? '',
             ];

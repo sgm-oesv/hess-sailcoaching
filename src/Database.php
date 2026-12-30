@@ -88,5 +88,25 @@ final class Database
                 $pdo->exec($statement);
             }
         }
+        self::ensurePdfColumn($pdo, $driver);
+    }
+
+    private static function ensurePdfColumn(PDO $pdo, string $driver): void
+    {
+        if ($driver === 'mysql') {
+            $statement = $pdo->query("SHOW COLUMNS FROM page_translations LIKE 'pdf_file'");
+            if ($statement->fetch() === false) {
+                $pdo->exec('ALTER TABLE page_translations ADD COLUMN pdf_file VARCHAR(255) NULL AFTER header_image');
+            }
+            return;
+        }
+
+        $columns = $pdo->query('PRAGMA table_info(page_translations)')->fetchAll();
+        foreach ($columns as $column) {
+            if (strtolower((string) $column['name']) === 'pdf_file') {
+                return;
+            }
+        }
+        $pdo->exec('ALTER TABLE page_translations ADD COLUMN pdf_file TEXT NULL');
     }
 }

@@ -47,7 +47,8 @@ final class PublicController
             return;
         }
 
-        $this->renderPage($page, $language, $slug);
+        $registrationSent = isset($_GET['sent']) && $_GET['sent'] === '1';
+        $this->renderPage($page, $language, $slug, [], [], $registrationSent);
     }
 
     public function register(): void
@@ -84,13 +85,11 @@ final class PublicController
             return;
         }
 
-        flash('success', !empty($result['mail_error'])
-            ? t('success_mail_error', $language)
-            : t('success', $language));
-        redirect($language . '/' . $translation['slug'] . '?sent=1#registration');
+        $query = !empty($result['mail_error']) ? '?sent=1&mail_error=1' : '?sent=1';
+        redirect($language . '/' . $translation['slug'] . $query . '#registration');
     }
 
-    private function renderPage(?array $page, string $language, string $slug, array $formErrors = [], array $formInput = []): void
+    private function renderPage(?array $page, string $language, string $slug, array $formErrors = [], array $formInput = [], bool $registrationSent = false): void
     {
         $fullPage = null;
         if ($page && isset($page['id'])) {
@@ -101,6 +100,11 @@ final class PublicController
                     $page = array_merge($fullPage, $translation);
                 }
             }
+        }
+
+        $pdfFile = $page['pdf_file'] ?? null;
+        if ($language === 'en' && trim((string) $pdfFile) === '') {
+            $pdfFile = $page['translations']['de']['pdf_file'] ?? null;
         }
 
         $otherLanguage = $language === 'de' ? 'en' : 'de';
@@ -144,6 +148,12 @@ final class PublicController
         $ogLocaleAlternate = $language === 'de' ? 'en_US' : 'de_DE';
         $ogType = $page && ($page['page_type'] ?? '') === 'event' ? 'article' : 'website';
         $twitterSite = trim((string) ($settings['og_twitter_site'] ?? ''));
+        $registrationMessage = null;
+        if ($registrationSent && $page && ($page['page_type'] ?? '') === 'event' && !empty($page['show_registration'])) {
+            $registrationMessage = isset($_GET['mail_error']) && $_GET['mail_error'] === '1'
+                ? t('success_mail_error', $language)
+                : t('success', $language);
+        }
 
         View::render('public/page', [
             'page' => $page,
@@ -152,6 +162,7 @@ final class PublicController
             'pageTitle' => $title,
             'metaDescription' => $description,
             'headerImage' => $headerImage,
+            'pdfFile' => $pdfFile,
             'canonicalUrl' => absolute_url($canonicalPath),
             'ogTitle' => $ogTitle,
             'ogDescription' => $description,
@@ -172,6 +183,7 @@ final class PublicController
             'otherLanguage' => $otherLanguage,
             'formErrors' => $formErrors,
             'formInput' => $formInput,
+            'registrationMessage' => $registrationMessage,
             'flashSuccess' => get_flash('success'),
             'flashError' => get_flash('error'),
         ]);

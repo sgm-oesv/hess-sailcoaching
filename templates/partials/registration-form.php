@@ -4,9 +4,13 @@ $consentText = $settings['consent_text_' . $lang] ?? '';
 if (trim($consentText) === '') {
     $consentText = t('consent', $lang);
 }
+$registrationMessage = $registrationMessage ?? null;
 ?>
 <div class="registration-card">
     <h2><?= e(t('registration_title', $lang)) ?></h2>
+    <?php if ($registrationMessage !== null): ?>
+        <div class="flash flash-success registration-confirmation" role="status"><?= e($registrationMessage) ?></div>
+    <?php else: ?>
     <p><?= e(t('registration_intro', $lang)) ?></p>
 
     <?php if ($formErrors): ?>
@@ -73,4 +77,5 @@ if (trim($consentText) === '') {
             <span class="required-note"><?= e(t('required_note', $lang)) ?></span>
         </div>
     </form>
+    <?php endif; ?>
 </div>

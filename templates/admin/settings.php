@@ -5,6 +5,14 @@ $field = static function (string $key) use ($settings): string {
     }
     return (string) ($settings[$key] ?? '');
 };
+$templateField = static function (string $type, string $language) use ($settings): string {
+    $key = 'mail_template_' . $type . '_' . $language;
+    if (is_post() && array_key_exists($key, $_POST)) {
+        return (string) $_POST[$key];
+    }
+    $value = trim((string) ($settings[$key] ?? ''));
+    return $value !== '' ? $value : \HessSailcoaching\MailTemplateRenderer::default($type, $language);
+};
 $socialRows = $socialLinks;
 if (is_post() && isset($_POST['social_platform']) && is_array($_POST['social_platform'])) {
     $socialRows = [];
@@ -23,7 +31,7 @@ if (!$socialRows) {
     <section class="form-section">
         <h2>Anmelde-E-Mails</h2>
         <div class="form-field"><label for="recipient">Empfängeradresse für neue Anmeldungen *</label><input id="recipient" type="email" name="registration_recipient" value="<?= e($field('registration_recipient')) ?>" required></div>
-        <p class="muted">Aktueller Versandweg: <strong><?= e($mailTransport) ?></strong><?= $smtpHost ? ' · SMTP-Host: ' . e($smtpHost) : '' ?>. SMTP-Zugangsdaten werden aus Sicherheitsgründen über die Server-Umgebung konfiguriert, nicht im Browser gespeichert.</p>
+        <p class="muted">Aktueller Versandweg: <strong><?= e($mailTransport) ?></strong>. Im Produktivbetrieb versendet PHP über <code>mail()</code>. Absenderadresse und Absendername werden über die Server-Umgebung konfiguriert.</p>
         <?php if ($mailTransport === 'log'): ?><div class="flash flash-error">Der Log-Transport schreibt E-Mails nur in eine Datei und versendet sie nicht wirklich.</div><?php endif; ?>
     </section>
     <div class="form-row">
@@ -34,6 +42,42 @@ if (!$socialRows) {
         <section class="form-section"><h2>Einwilligungstext Deutsch</h2><div class="form-field"><textarea name="consent_text_de" rows="5"><?= e($field('consent_text_de')) ?></textarea></div></section>
         <section class="form-section"><h2>Consent text English</h2><div class="form-field"><textarea name="consent_text_en" rows="5"><?= e($field('consent_text_en')) ?></textarea></div></section>
     </div>
+    <section class="form-section">
+        <h2>E-Mail-Vorlagen</h2>
+        <p class="muted">Die Vorlagen sind reine Textnachrichten. Dynamische Inhalte werden über Marker wie <code>###EVENT_TITLE###</code> eingefügt. Ein leeres Feld verwendet den jeweiligen Standardtext.</p>
+        <div class="form-row">
+            <section class="form-section">
+                <h3>DE – Nachricht an den Formularempfänger</h3>
+                <div class="form-field"><label for="mail-notification-de">Benachrichtigung bei neuer Anmeldung</label><textarea id="mail-notification-de" name="mail_template_notification_de" rows="14" maxlength="10000"><?= e($templateField('notification', 'de')) ?></textarea></div>
+            </section>
+            <section class="form-section">
+                <h3>EN – Nachricht an den Formularempfänger</h3>
+                <div class="form-field"><label for="mail-notification-en">Notification for a new registration</label><textarea id="mail-notification-en" name="mail_template_notification_en" rows="14" maxlength="10000"><?= e($templateField('notification', 'en')) ?></textarea></div>
+            </section>
+        </div>
+        <div class="form-row">
+            <section class="form-section">
+                <h3>DE – Nachricht an den Formularabsender</h3>
+                <div class="form-field"><label for="mail-confirmation-de">Bestätigung an die anmeldende Person</label><textarea id="mail-confirmation-de" name="mail_template_confirmation_de" rows="12" maxlength="10000"><?= e($templateField('confirmation', 'de')) ?></textarea></div>
+            </section>
+            <section class="form-section">
+                <h3>EN – Nachricht an den Formularabsender</h3>
+                <div class="form-field"><label for="mail-confirmation-en">Confirmation to the submitting person</label><textarea id="mail-confirmation-en" name="mail_template_confirmation_en" rows="12" maxlength="10000"><?= e($templateField('confirmation', 'en')) ?></textarea></div>
+            </section>
+        </div>
+        <h3>Verfügbare Marker</h3>
+        <p class="muted">Die Marker einschließlich <code>###</code> und in Großschreibung übernehmen. Sie können in allen vier Vorlagen verwendet werden.</p>
+        <div class="table-wrapper">
+            <table>
+                <thead><tr><th>Marker</th><th>Verwendung</th></tr></thead>
+                <tbody>
+                    <?php foreach (\HessSailcoaching\MailTemplateRenderer::markers() as $marker): ?>
+                        <tr><td><code><?= e($marker['marker']) ?></code></td><td><?= e($marker['description']) ?></td></tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </section>
     <section class="form-section">
         <h2>Standard-Headerbild</h2>
         <?php if (!empty($settings['default_header_image'])): ?><img class="current-image" src="<?= e(media_url($settings['default_header_image'])) ?>" alt="Aktuelles Standard-Headerbild"><?php endif; ?>

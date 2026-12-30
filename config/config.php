@@ -31,17 +31,9 @@ return [
         'sqlite_path' => $env('DB_SQLITE_PATH', 'storage/database.sqlite'),
     ],
     'mail' => [
-        'transport' => strtolower($env('MAIL_TRANSPORT', 'smtp') ?? 'smtp'),
+        'transport' => strtolower($env('MAIL_TRANSPORT', 'mail') ?? 'mail'),
         'from_address' => $env('MAIL_FROM_ADDRESS', 'no-reply@example.com'),
         'from_name' => $env('MAIL_FROM_NAME', 'Hess Sailcoaching'),
         'log_path' => $env('MAIL_LOG_PATH', 'storage/logs/mail.log'),
-        'smtp' => [
-            'host' => $env('SMTP_HOST', ''),
-            'port' => (int) $env('SMTP_PORT', '587'),
-            'secure' => strtolower($env('SMTP_SECURE', 'tls') ?? 'tls'),
-            'username' => $env('SMTP_USERNAME', ''),
-            'password' => $env('SMTP_PASSWORD', ''),
-            'timeout' => (int) $env('SMTP_TIMEOUT', '20'),
-        ],
     ],
 ];

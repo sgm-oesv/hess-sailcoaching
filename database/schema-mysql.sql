@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS page_translations (
     title VARCHAR(255) NOT NULL,
     slug VARCHAR(191) CHARACTER SET ascii NOT NULL,
     header_image VARCHAR(255) NULL,
+    pdf_file VARCHAR(255) NULL,
     content MEDIUMTEXT NULL,
     meta_description VARCHAR(255) NULL,
     UNIQUE KEY uniq_translation_language (page_id, language),

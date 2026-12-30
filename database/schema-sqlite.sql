@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS page_translations (
     title TEXT NOT NULL,
     slug TEXT NOT NULL,
     header_image TEXT NULL,
+    pdf_file TEXT NULL,
     content TEXT NULL,
     meta_description TEXT NULL,
     UNIQUE(page_id, language),

@@ -4,12 +4,19 @@ declare(strict_types=1);
 
 namespace HessSailcoaching;
 
-use PHPMailer\PHPMailer\PHPMailer;
+use Closure;
 use RuntimeException;
 
 final class Mailer
 {
     public static array $sentMessages = [];
+
+    private ?Closure $mailFunction;
+
+    public function __construct(?Closure $mailFunction = null)
+    {
+        $this->mailFunction = $mailFunction;
+    }
 
     public function send(string $to, string $subject, string $textBody): void
     {
@@ -20,7 +27,7 @@ final class Mailer
             throw new RuntimeException('Ungültiger E-Mail-Betreff.');
         }
 
-        $transport = strtolower((string) config('mail.transport', 'smtp'));
+        $transport = strtolower((string) config('mail.transport', 'mail'));
         $message = [
             'to' => $to,
             'subject' => $subject,
@@ -34,7 +41,7 @@ final class Mailer
         }
         if ($transport === 'log') {
             $path = (string) config('mail.log_path', 'storage/logs/mail.log');
-            if (!str_starts_with($path, '/') && !preg_match('/^[A-Za-z]:[\\\\\/]/', $path)) {
+            if (!str_starts_with($path, '/') && !preg_match('/^[A-Za-z]:/', $path)) {
                 $path = ROOT_PATH . '/' . $path;
             }
             $directory = dirname($path);
@@ -57,40 +64,34 @@ final class Mailer
             }
             return;
         }
-        if ($transport !== 'smtp') {
+        if ($transport !== 'mail') {
             throw new RuntimeException('Unbekannter Mail-Transport: ' . $transport);
         }
-        if (!class_exists(PHPMailer::class)) {
-            throw new RuntimeException('PHPMailer fehlt. Bitte composer install ausführen.');
+
+        $fromAddress = trim((string) config('mail.from_address', 'no-reply@example.com'));
+        $fromName = trim((string) config('mail.from_name', 'Hess Sailcoaching'));
+        if (!filter_var($fromAddress, FILTER_VALIDATE_EMAIL)) {
+            throw new RuntimeException('Ungültige Absenderadresse.');
+        }
+        if (preg_match('/[\r\n]/', $fromName)) {
+            throw new RuntimeException('Ungültiger Absendername.');
         }
 
-        $mail = new PHPMailer(true);
-        $mail->isSMTP();
-        $mail->Host = (string) config('mail.smtp.host', '');
-        $mail->Port = (int) config('mail.smtp.port', 587);
-        $mail->Timeout = (int) config('mail.smtp.timeout', 20);
-        $mail->CharSet = 'UTF-8';
-        $secure = strtolower((string) config('mail.smtp.secure', 'tls'));
-        if ($secure === 'tls') {
-            $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-        } elseif ($secure === 'ssl') {
-            $mail->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS;
-        }
-        $username = (string) config('mail.smtp.username', '');
-        if ($username !== '') {
-            $mail->SMTPAuth = true;
-            $mail->Username = $username;
-            $mail->Password = (string) config('mail.smtp.password', '');
-        }
+        $encodedSubject = mb_encode_mimeheader($subject, 'UTF-8', 'B', "\r\n");
+        $encodedFromName = $fromName !== '' ? mb_encode_mimeheader($fromName, 'UTF-8', 'B', "\r\n") : '';
+        $from = $encodedFromName !== '' ? $encodedFromName . ' <' . $fromAddress . '>' : $fromAddress;
+        $headers = implode("\r\n", [
+            'MIME-Version: 1.0',
+            'Content-Type: text/plain; charset=UTF-8',
+            'Content-Transfer-Encoding: 8bit',
+            'From: ' . $from,
+        ]);
 
-        $mail->setFrom(
-            (string) config('mail.from_address', 'no-reply@example.com'),
-            (string) config('mail.from_name', 'Hess Sailcoaching')
-        );
-        $mail->addAddress($to);
-        $mail->Subject = $subject;
-        $mail->Body = $textBody;
-        $mail->isHTML(false);
-        $mail->send();
+        $sent = $this->mailFunction !== null
+            ? ($this->mailFunction)($to, $encodedSubject, $textBody, $headers)
+            : mail($to, $encodedSubject, $textBody, $headers);
+        if (!$sent) {
+            throw new RuntimeException('Die E-Mail konnte mit mail() nicht versendet werden.');
+        }
     }
 }

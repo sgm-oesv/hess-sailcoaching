@@ -33,6 +33,14 @@ if (ogDirectoryExisted) {
     if (entry.isFile()) previousOgFiles.set(entry.name, fs.readFileSync(path.join(ogDirectory, entry.name)));
   }
 }
+const documentsDirectory = path.join(root, 'public/uploads/documents');
+const documentsDirectoryExisted = fs.existsSync(documentsDirectory);
+const previousDocumentFiles = new Map();
+if (documentsDirectoryExisted) {
+  for (const entry of fs.readdirSync(documentsDirectory, { withFileTypes: true })) {
+    if (entry.isFile()) previousDocumentFiles.set(entry.name, fs.readFileSync(path.join(documentsDirectory, entry.name)));
+  }
+}
 const check = (condition, message, details = '') => {
   checks++;
   if (condition) console.log(`OK   ${message}`);
@@ -144,6 +152,10 @@ try {
   check(response.text.includes('name="og_site_name"') && response.text.includes('name="og_default_title"')
     && response.text.includes('name="og_default_description"') && response.text.includes('name="og_twitter_site"')
     && response.text.includes('name="og_default_image"'), 'Einstellungsformular enthält alle Open-Graph-Felder');
+  check(response.text.includes('name="mail_template_notification_de"') && response.text.includes('name="mail_template_notification_en"')
+    && response.text.includes('name="mail_template_confirmation_de"') && response.text.includes('name="mail_template_confirmation_en"')
+    && response.text.includes('###REGISTRATION_ID###') && response.text.includes('###CONSENT_TEXT###'),
+  'Settings enthalten vier Mailvorlagen und die vollständige Marker-Hilfe');
   csrf = token(response.text);
   const settings = new URLSearchParams();
   settings.append('csrf_token', csrf);
@@ -156,6 +168,10 @@ try {
   settings.append('og_default_title', 'Hess Sailcoaching Standardtitel');
   settings.append('og_default_description', 'Standardbeschreibung für Social Media');
   settings.append('og_twitter_site', 'hess_sail');
+  settings.append('mail_template_notification_de', 'DE Empfänger ###EVENT_TITLE### ###NAME###');
+  settings.append('mail_template_notification_en', 'EN recipient ###EVENT_TITLE### ###NAME###');
+  settings.append('mail_template_confirmation_de', 'DE Absender ###NAME### ###PREFERRED_DATE###');
+  settings.append('mail_template_confirmation_en', 'EN sender ###NAME### ###PREFERRED_DATE###');
   settings.append('social_platform[]', 'facebook');
   settings.append('social_url[]', 'https://www.facebook.com/HessSailcoaching');
   settings.append('social_platform[]', 'instagram');
@@ -173,6 +189,11 @@ try {
   response = await request('/index.php?route=admin/settings');
   check(response.text.includes('name="og_twitter_site" value="@hess_sail"'),
     'Twitter/X-Name wird mit führendem @ normalisiert und gespeichert');
+  check(response.text.includes('DE Empfänger ###EVENT_TITLE### ###NAME###')
+    && response.text.includes('EN recipient ###EVENT_TITLE### ###NAME###')
+    && response.text.includes('DE Absender ###NAME### ###PREFERRED_DATE###')
+    && response.text.includes('EN sender ###NAME### ###PREFERRED_DATE###'),
+  'Alle vier Mailvorlagen werden in den Settings gespeichert');
   const footerEditor = response.text.match(/<div class="rich-text-editor"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
   check(footerEditor.includes('Neuer Testfooter') && !footerEditor.includes('<script'), 'Rich-Text-Editor lädt bereinigte Footer-Inhalte');
 
@@ -190,7 +211,7 @@ try {
   const editorJavascript = fs.readFileSync(path.join(root, 'public/assets/js/app.js'), 'utf8');
   check(editorJavascript.includes("label: 'HG:orange'") && editorJavascript.includes("className = 'participation-guidelines'"), 'HG:orange erzeugt die participation-guidelines-Klasse');
   const pageEventFields = response.text.match(/<[^>]+data-event-only[^>]*>/g) ?? [];
-  check(pageEventFields.length === 2 && pageEventFields.every((tag) => tag.includes(' hidden')), 'Veranstaltungsfelder sind bei einer Inhaltsseite ausgeblendet');
+  check(pageEventFields.length === 4 && pageEventFields.every((tag) => tag.includes(' hidden')), 'Veranstaltungsfelder sind bei einer Inhaltsseite ausgeblendet');
   csrf = token(response.text);
   const page = new URLSearchParams({
     csrf_token: csrf, id: String(ids.home_id), parent_id: '', page_type: 'page', position: '1',
@@ -232,7 +253,7 @@ try {
 
   response = await request(`/index.php?route=admin/pages/edit&id=${ids.event_id}`);
   const eventFields = response.text.match(/<[^>]+data-event-only[^>]*>/g) ?? [];
-  check(response.httpStatusCode === 200 && eventFields.length === 2 && eventFields.every((tag) => !tag.includes(' hidden')), 'Veranstaltungsfelder sind bei einer Veranstaltungsseite eingeblendet');
+  check(response.httpStatusCode === 200 && eventFields.length === 4 && eventFields.every((tag) => !tag.includes(' hidden')), 'Veranstaltungsfelder sind bei einer Veranstaltungsseite eingeblendet');
 
   const eventCsrf = token(response.text);
   const eventDeSlug = response.text.match(/name="slug_de" value="([^"]+)"/)?.[1] ?? '';
@@ -240,8 +261,8 @@ try {
     csrf_token: eventCsrf, id: String(ids.event_id), parent_id: '', page_type: 'event', position: '2',
     is_published: '1', show_in_menu: '1', show_registration: '1',
     event_start: '2027-01-01', event_end: '2027-01-02', location: 'Testort',
-    title_de: 'Event Test', slug_de: eventDeSlug, meta_description_de: '', content_de: '<p>Event</p>',
-    title_en: 'Event Test EN', slug_en: ids.event_en_slug, meta_description_en: '', content_en: '<p>Event</p>',
+    title_de: 'Event Test', slug_de: eventDeSlug, meta_description_de: '', content_de: '<p>Event</p><div class="participation-guidelines"><p>Teilnahmehinweise</p></div>',
+    title_en: 'Event Test EN', slug_en: ids.event_en_slug, meta_description_en: '', content_en: '<p>Event</p><div class="participation-guidelines"><p>Participation guidelines</p></div>',
   });
   response = await request('/index.php?route=admin/pages/save', post(eventSave));
   check(response.httpStatusCode === 302, 'Veranstaltungsseite kann mit den neuen Feldern gespeichert werden', `${response.httpStatusCode} ${response.errors}`);
@@ -251,6 +272,62 @@ try {
     && response.text.includes('name="location" value="Testort"')
     && response.text.includes('name="show_registration" value="1" checked');
   check(preservedEventValues, 'Veranstaltungswerte und Anmeldeoption bleiben beim Speichern erhalten');
+
+  response = await request(`/index.php?route=admin/pages/edit&id=${ids.event_id}`);
+  const pdfCsrf = token(response.text);
+  check(response.text.includes('name="pdf_de"') && response.text.includes('name="pdf_en"')
+    && response.text.includes('Ohne englisches PDF wird automatisch das deutsche PDF als Fallback verwendet.'),
+  'Veranstaltungsformular enthält DE/EN-PDF-Uploads und den EN-Fallback-Hinweis');
+  const pdfFields = Object.fromEntries(eventSave.entries());
+  response = await request('/index.php?route=admin/pages/save', {
+    method: 'POST',
+    body: { ...pdfFields, csrf_token: pdfCsrf, pdf_de: new File(['Keine PDF-Datei'], 'invalid.pdf', { type: 'application/pdf' }) },
+  });
+  check(response.httpStatusCode === 200 && response.text.includes('Erlaubt ist nur eine gültige PDF-Datei'),
+    'Ungültiger PDF-Upload wird serverseitig abgelehnt', `${response.httpStatusCode} ${response.errors}`);
+
+  response = await request('/index.php?route=admin/pages/save', {
+    method: 'POST',
+    body: {
+      ...pdfFields,
+      csrf_token: pdfCsrf,
+      pdf_de: new File([fs.readFileSync(path.join(root, 'public/assets/documents/skeeta_termine_2026_esp-a6dac2eb.pdf'))], 'de-ausschreibung.pdf', { type: 'application/pdf' }),
+    },
+  });
+  check(response.httpStatusCode === 302, 'DE-PDF wird per multipart-Upload gespeichert', `${response.httpStatusCode} ${response.errors} ${response.text.slice(0, 300)}`);
+  response = await request(`/index.php?route=de/${eventDeSlug}`);
+  const dePdf = response.text.match(/uploads\/documents\/([a-f0-9]{32}\.pdf)/)?.[1] ?? '';
+  const firstPdfButton = response.text.indexOf('class="button pdf-button"');
+  const secondPdfButton = response.text.indexOf('class="button pdf-button"', firstPdfButton + 1);
+  const guidelinesPosition = response.text.indexOf('<div class="participation-guidelines">');
+  check(Boolean(dePdf) && fs.existsSync(path.join(documentsDirectory, dePdf))
+    && (response.text.match(/class="button pdf-button"/g) ?? []).length === 2,
+  'DE-PDF erscheint mit PDF-Symbol in Fact-Box und vor den Teilnehmerrichtlinien');
+  check(firstPdfButton >= 0 && secondPdfButton > firstPdfButton && secondPdfButton < guidelinesPosition,
+    'Der zweite PDF-Button steht direkt im Inhaltsbereich vor den Teilnehmerrichtlinien');
+
+  response = await request(`/index.php?route=en/${ids.event_en_slug}`);
+  check(Boolean(dePdf) && response.text.includes(`uploads/documents/${dePdf}`)
+    && response.text.includes('PDF prospectus') && (response.text.match(/class="button pdf-button"/g) ?? []).length === 2,
+  'EN verwendet ohne eigenes PDF an beiden Stellen das DE-PDF');
+
+  response = await request(`/index.php?route=admin/pages/edit&id=${ids.event_id}`);
+  const enPdfCsrf = token(response.text);
+  response = await request('/index.php?route=admin/pages/save', {
+    method: 'POST',
+    body: {
+      ...pdfFields,
+      csrf_token: enPdfCsrf,
+      pdf_en: new File([fs.readFileSync(path.join(root, 'public/assets/documents/skeeta_termine_2026_eng-0c5625a5.pdf'))], 'en-prospectus.pdf', { type: 'application/pdf' }),
+    },
+  });
+  check(response.httpStatusCode === 302, 'Eigenes EN-PDF wird gespeichert', `${response.httpStatusCode} ${response.errors}`);
+  response = await request(`/index.php?route=en/${ids.event_en_slug}`);
+  const enPdf = response.text.match(/uploads\/documents\/([a-f0-9]{32}\.pdf)/)?.[1] ?? '';
+  check(Boolean(enPdf) && enPdf !== dePdf && response.text.includes(`uploads/documents/${enPdf}`)
+    && !response.text.includes(`uploads/documents/${dePdf}`)
+    && (response.text.match(/class="button pdf-button"/g) ?? []).length === 2,
+  'Eigenes EN-PDF hat Vorrang vor dem DE-Fallback');
 
   const rowForTitle = (html, title) => html.split('<tr').slice(1)
     .map((row) => `<tr${row.split('</tr>')[0]}</tr>`)
@@ -505,6 +582,23 @@ try {
       if (!fs.existsSync(filePath)) fs.writeFileSync(filePath, previousContent);
     }
     if (!ogDirectoryExisted && fs.readdirSync(ogDirectory).length === 0) fs.rmdirSync(ogDirectory);
+  }
+  if (fs.existsSync(documentsDirectory)) {
+    for (const entry of fs.readdirSync(documentsDirectory, { withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const filePath = path.join(documentsDirectory, entry.name);
+      if (!previousDocumentFiles.has(entry.name)) {
+        fs.unlinkSync(filePath);
+      } else {
+        const previousContent = previousDocumentFiles.get(entry.name);
+        if (!fs.readFileSync(filePath).equals(previousContent)) fs.writeFileSync(filePath, previousContent);
+      }
+    }
+    for (const [filename, previousContent] of previousDocumentFiles) {
+      const filePath = path.join(documentsDirectory, filename);
+      if (!fs.existsSync(filePath)) fs.writeFileSync(filePath, previousContent);
+    }
+    if (!documentsDirectoryExisted && fs.readdirSync(documentsDirectory).length === 0) fs.rmdirSync(documentsDirectory);
   }
   restoreEnv();
   restoreSetupLock();

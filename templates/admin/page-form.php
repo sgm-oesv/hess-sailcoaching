@@ -51,6 +51,13 @@
                 <input id="header-<?= $language ?>" type="file" name="header_<?= $language ?>" accept="image/jpeg,image/png,image/webp,image/gif">
                 <small>JPEG, PNG, WebP oder GIF, maximal 5 MB. Ohne neuen Upload bleibt das bestehende Bild erhalten.</small>
             </div>
+            <div class="form-field" data-event-only<?= $form['page_type'] === 'event' ? '' : ' hidden' ?>>
+                <label for="pdf-<?= $language ?>">PDF-Ausschreibung</label>
+                <?php if (!empty($translation['pdf_file'])): ?><p><a href="<?= e(media_url($translation['pdf_file'])) ?>" target="_blank" rel="noopener noreferrer">Aktuelle PDF-Ausschreibung ansehen</a></p><?php endif; ?>
+                <input id="pdf-<?= $language ?>" type="file" name="pdf_<?= $language ?>" accept="application/pdf,.pdf">
+                <small>PDF, maximal 20 MB. Ohne neuen Upload bleibt die bestehende Datei erhalten. Die PHP-Upload-Limits müssen ebenfalls ausreichend hoch eingestellt sein.</small>
+                <?php if ($language === 'en'): ?><small>Ohne englisches PDF wird automatisch das deutsche PDF als Fallback verwendet.</small><?php endif; ?>
+            </div>
             <div class="form-field rich-text-field" data-rich-text data-editor-guidelines>
                 <label for="content-<?= $language ?>">Inhalt</label>
                 <textarea id="content-<?= $language ?>" name="content_<?= $language ?>" rows="18" data-rich-text-source><?= e($translation['content']) ?></textarea>

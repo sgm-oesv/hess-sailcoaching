@@ -30,7 +30,7 @@ final class PageRepository
 
     public function findBySlug(string $language, string $slug, bool $publishedOnly = true): ?array
     {
-        $sql = 'SELECT p.*, t.title, t.slug, t.header_image, t.content, t.meta_description, t.language
+        $sql = 'SELECT p.*, t.title, t.slug, t.header_image, t.pdf_file, t.content, t.meta_description, t.language
                 FROM pages p
                 INNER JOIN page_translations t ON t.page_id = p.id
                 WHERE t.language = ? AND t.slug = ?';
@@ -140,7 +140,7 @@ final class PageRepository
     public function children(int $pageId, string $language): array
     {
         $statement = $this->db->prepare(
-            'SELECT p.*, t.title, t.slug, t.header_image, t.content
+            'SELECT p.*, t.title, t.slug, t.header_image, t.pdf_file, t.content
              FROM pages p
              INNER JOIN page_translations t ON t.page_id = p.id AND t.language = ?
              WHERE p.parent_id = ? AND p.is_published = 1
@@ -154,7 +154,7 @@ final class PageRepository
     public function upcomingEvents(string $language, int $limit = 6): array
     {
         $today = date('Y-m-d');
-        $sql = 'SELECT p.*, t.title, t.slug, t.header_image, t.content
+        $sql = 'SELECT p.*, t.title, t.slug, t.header_image, t.pdf_file, t.content
                 FROM pages p
                 INNER JOIN page_translations t ON t.page_id = p.id AND t.language = ?
                 WHERE p.page_type = ? AND p.is_published = 1
@@ -222,27 +222,34 @@ final class PageRepository
 
             foreach (['de', 'en'] as $language) {
                 $translation = $translations[$language] ?? [];
-                $existing = $this->db->prepare('SELECT id FROM page_translations WHERE page_id = ? AND language = ?');
+                $existing = $this->db->prepare('SELECT * FROM page_translations WHERE page_id = ? AND language = ?');
                 $existing->execute([$id, $language]);
-                $translationId = $existing->fetchColumn();
+                $existingTranslation = $existing->fetch();
+                $translationId = $existingTranslation ? (int) $existingTranslation['id'] : null;
+                $pdfFile = is_array($existingTranslation) ? ($existingTranslation['pdf_file'] ?? null) : null;
+                if (array_key_exists('pdf_file', $translation)) {
+                    $pdfFile = trim((string) $translation['pdf_file']);
+                    $pdfFile = $pdfFile !== '' ? $pdfFile : null;
+                }
                 $data = [
                     'title' => trim((string) ($translation['title'] ?? '')),
                     'slug' => trim((string) ($translation['slug'] ?? '')),
                     'header_image' => trim((string) ($translation['header_image'] ?? '')) !== '' ? trim((string) $translation['header_image']) : null,
+                    'pdf_file' => $pdfFile,
                     'content' => (string) ($translation['content'] ?? ''),
                     'meta_description' => trim((string) ($translation['meta_description'] ?? '')) !== '' ? trim((string) $translation['meta_description']) : null,
                 ];
                 if ($translationId) {
                     $statement = $this->db->prepare(
                         'UPDATE page_translations SET title = :title, slug = :slug, header_image = :header_image,
-                         content = :content, meta_description = :meta_description WHERE id = :id'
+                         pdf_file = :pdf_file, content = :content, meta_description = :meta_description WHERE id = :id'
                     );
                     $statement->execute($data + ['id' => (int) $translationId]);
                 } else {
                     $statement = $this->db->prepare(
                         'INSERT INTO page_translations
-                         (page_id, language, title, slug, header_image, content, meta_description)
-                         VALUES (:page_id, :language, :title, :slug, :header_image, :content, :meta_description)'
+                         (page_id, language, title, slug, header_image, pdf_file, content, meta_description)
+                         VALUES (:page_id, :language, :title, :slug, :header_image, :pdf_file, :content, :meta_description)'
                     );
                     $statement->execute($data + ['page_id' => $id, 'language' => $language]);
                 }

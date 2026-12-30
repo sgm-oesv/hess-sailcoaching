@@ -138,40 +138,17 @@ final class RegistrationService
 
     private function notificationText(array $registration): string
     {
-        $language = $registration['language'];
-        $lines = [
-            ($language === 'en' ? 'New registration #' : 'Neue Anmeldung #') . $registration['id'],
-            '',
-            ($language === 'en' ? 'Event:' : 'Veranstaltung:') . ' ' . $registration['event_title'],
-            t('name', $language) . ': ' . $registration['name'],
-            t('email', $language) . ': ' . $registration['email'],
-            t('address', $language) . ': ' . $registration['address'],
-            t('birth_date', $language) . ': ' . format_date($registration['birth_date'], $language),
-            t('boat_class', $language) . ': ' . $registration['boat_class'],
-            ($language === 'en' ? 'Charter boat:' : 'Charterboot:') . ' ' . ($registration['charter_boat'] ? ($language === 'en' ? 'Yes' : 'Ja') : ($language === 'en' ? 'No' : 'Nein')),
-            t('preferred_date', $language) . ': ' . $registration['preferred_date'],
-            '',
-            ($language === 'en' ? 'Submitted:' : 'Eingegangen:') . ' ' . $registration['created_at'],
-        ];
+        $language = $registration['language'] === 'en' ? 'en' : 'de';
+        $template = (string) $this->settings->get('mail_template_notification_' . $language, '');
 
-        return implode("\n", $lines);
+        return MailTemplateRenderer::render('notification', $template, $registration, $language, $this->settings);
     }
 
     private function confirmationText(array $registration): string
     {
-        $language = $registration['language'];
-        if ($language === 'en') {
-            return "Dear {$registration['name']},\n\n"
-                . "thank you for your registration for {$registration['event_title']}.\n"
-                . "We have received your data and will contact you if any details still need to be clarified.\n\n"
-                . "Preferred course date: {$registration['preferred_date']}\n\n"
-                . "Kind regards\nHess Sailcoaching";
-        }
+        $language = $registration['language'] === 'en' ? 'en' : 'de';
+        $template = (string) $this->settings->get('mail_template_confirmation_' . $language, '');
 
-        return "Sehr geehrte/r {$registration['name']},\n\n"
-            . "vielen Dank für Ihre Anmeldung zu {$registration['event_title']}.\n"
-            . "Wir haben Ihre Daten erhalten und melden uns, falls noch Details abzustimmen sind.\n\n"
-            . "Gewünschter Kurstermin: {$registration['preferred_date']}\n\n"
-            . "Freundliche Grüße\nHess Sailcoaching";
+        return MailTemplateRenderer::render('confirmation', $template, $registration, $language, $this->settings);
     }
 }

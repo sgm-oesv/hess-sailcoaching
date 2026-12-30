@@ -1,3 +1,19 @@
+<?php
+$pdfFile = $pdfFile ?? null;
+$pdfButton = '';
+$pageContent = (string) ($page['content'] ?? '');
+if ($page && ($page['page_type'] ?? '') === 'event' && !empty($pdfFile)) {
+    ob_start();
+    \HessSailcoaching\View::partial('partials/pdf-button', ['pdfFile' => $pdfFile, 'lang' => $lang]);
+    $pdfButton = (string) ob_get_clean();
+    $pageContent = preg_replace_callback(
+        '~<div\b[^>]*class=(["\'])[^"\']*\bparticipation-guidelines\b[^"\']*\1[^>]*>~i',
+        static fn (array $matches): string => $pdfButton . $matches[0],
+        $pageContent,
+        1
+    ) ?? $pageContent;
+}
+?>
 <?php if (!$page): ?>
     <div class="empty-state">
         <h2><?= e(t('not_found', $lang)) ?></h2>
@@ -14,11 +30,14 @@
                 <?php if (!empty($page['location'])): ?>
                     <div><dt><?= e(t('location', $lang)) ?></dt><dd><?= e($page['location']) ?></dd></div>
                 <?php endif; ?>
+                <?php if ($pdfButton !== ''): ?>
+                    <div class="event-pdf"><dt>PDF</dt><dd><?= $pdfButton ?></dd></div>
+                <?php endif; ?>
             </dl>
         <?php endif; ?>
 
         <div class="content-prose">
-            <?= $page['content'] ?? '' ?>
+            <?= $pageContent ?>
         </div>
     </article>
 
@@ -55,6 +74,7 @@
                 'settings' => $settings,
                 'formErrors' => $formErrors,
                 'formInput' => $formInput,
+                'registrationMessage' => $registrationMessage,
             ]); ?>
         </section>
     <?php endif; ?>
