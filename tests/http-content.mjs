@@ -150,7 +150,7 @@ try {
   response = await request('/index.php?route=admin/settings');
   check(response.httpStatusCode === 200 && response.text.includes('hess_sailcoaching@icloud.com'), 'Einstellungsformular enthält Import-Empfänger');
   check(response.text.includes('data-rich-text') && response.text.includes('data-rich-text-editor'), 'Rich-Text-Editor ist in den Einstellungen vorhanden');
-  check(!response.text.includes('data-editor-guidelines'), 'HG:orange ist auf den Seiteninhalt-Editor begrenzt');
+  check(!response.text.includes('data-editor-guidelines') && !response.text.includes('data-editor-prospectus'), 'HG:orange und PDF-Ausschreibung sind auf den Seiteninhalt-Editor begrenzt');
   check(response.text.includes('name="og_site_name"') && response.text.includes('name="og_default_title"')
     && response.text.includes('name="og_default_description"') && response.text.includes('name="og_twitter_site"')
     && response.text.includes('name="og_default_image"'), 'Einstellungsformular enthält alle Open-Graph-Felder');
@@ -209,9 +209,11 @@ try {
   response = await request(`/index.php?route=admin/pages/edit&id=${ids.home_id}`);
   check(response.httpStatusCode === 200 && response.text.includes('name="content_de"') && response.text.includes('name="header_en"'), 'Seiteneditor enthält DE/EN-Inhalt und Header-Uploads');
   check(response.text.includes('data-rich-text-editor') && response.text.includes('Veranstaltungsseite'), 'Seiteneditor enthält Rich-Text-Editor und Veranstaltungsseite');
-  check(response.text.includes('data-editor-guidelines'), 'Seiteninhalt-Editor enthält die HG:orange-Funktion');
+  check(response.text.includes('data-editor-guidelines') && response.text.includes('data-editor-prospectus'), 'Seiteninhalt-Editor enthält HG:orange und PDF-Ausschreibung');
   const editorJavascript = fs.readFileSync(path.join(root, 'public/assets/js/app.js'), 'utf8');
   check(editorJavascript.includes("label: 'HG:orange'") && editorJavascript.includes("className = 'participation-guidelines'"), 'HG:orange erzeugt die participation-guidelines-Klasse');
+  check(editorJavascript.includes("label: 'PDF-Ausschreibung'") && editorJavascript.includes("command: 'insertProspectusMarker'")
+    && editorJavascript.includes("document.execCommand('insertText', false, '###AUSSCHREIBUNG###')"), 'PDF-Ausschreibung fügt den Marker im Editor ein');
   const pageEventFields = response.text.match(/<[^>]+data-event-only[^>]*>/g) ?? [];
   check(pageEventFields.length === 4 && pageEventFields.every((tag) => tag.includes(' hidden')), 'Veranstaltungsfelder sind bei einer Inhaltsseite ausgeblendet');
   csrf = token(response.text);

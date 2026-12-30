@@ -65,7 +65,7 @@
                 <small>PDF, maximal 20 MB.</small>
                 <?php if ($language === 'en'): ?><small>Ohne englisches PDF wird automatisch das deutsche PDF als Fallback verwendet.</small><?php endif; ?>
             </div>
-            <div class="form-field rich-text-field" data-rich-text data-editor-guidelines>
+            <div class="form-field rich-text-field" data-rich-text data-editor-guidelines data-editor-prospectus>
                 <label for="content-<?= $language ?>">Inhalt</label>
                 <textarea id="content-<?= $language ?>" name="content_<?= $language ?>" rows="18" data-rich-text-source><?= e($translation['content']) ?></textarea>
                 <div class="rich-text-editor" data-rich-text-editor contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true" hidden><?= sanitize_html($translation['content']) ?></div>

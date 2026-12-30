@@ -188,10 +188,12 @@ document.addEventListener('DOMContentLoaded', () => {
       { label: '1. Liste', command: 'insertOrderedList', title: 'Nummerierte Liste' },
       { label: 'Tabelle', command: 'insertTable', title: 'Einfache Tabelle einfügen (z. B. 2x2)' },
       { label: 'HG:orange', command: 'participationGuidelines', title: 'Teilnahmehinweise ein- oder ausrahmen' },
+      { label: 'PDF-Ausschreibung', command: 'insertProspectusMarker', title: 'Marker ###AUSSCHREIBUNG### einfügen' },
       { label: 'Link', command: 'createLink', title: 'Link einfügen' },
       { label: 'Link lösen', command: 'unlink', title: 'Link entfernen' },
       { label: 'Format löschen', command: 'removeFormat', title: 'Formatierung entfernen' },
-    ].filter((item) => item.command !== 'participationGuidelines' || field.hasAttribute('data-editor-guidelines'));
+    ].filter((item) => (item.command !== 'participationGuidelines' || field.hasAttribute('data-editor-guidelines'))
+      && (item.command !== 'insertProspectusMarker' || field.hasAttribute('data-editor-prospectus')));
 
     commands.forEach((item) => {
       const button = document.createElement('button');
@@ -204,7 +206,9 @@ document.addEventListener('DOMContentLoaded', () => {
       button.addEventListener('click', () => {
         editor.focus();
         document.execCommand('styleWithCSS', false, false);
-        if (item.command === 'participationGuidelines') {
+        if (item.command === 'insertProspectusMarker') {
+          document.execCommand('insertText', false, '###AUSSCHREIBUNG###');
+        } else if (item.command === 'participationGuidelines') {
           if (!hessWrapParticipationGuidelines(editor)) {
             window.alert('Bitte klicken Sie zuerst in den Textabsatz, den Sie einrahmen möchten.');
             return;

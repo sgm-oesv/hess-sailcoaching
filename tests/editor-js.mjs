@@ -43,6 +43,9 @@ check(invalidRejected, 'Ungültige Tabellengrößen werden abgelehnt');
 for (const command of ['bold', 'italic', 'createLink', 'insertOrderedList', 'insertUnorderedList', 'insertTable']) {
   check(source.includes(`command: '${command}'`), `Toolbar enthält ${command}`);
 }
+check(source.includes("label: 'PDF-Ausschreibung'") && source.includes("command: 'insertProspectusMarker'"), 'Toolbar enthält PDF-Ausschreibung');
+check(source.includes("document.execCommand('insertText', false, '###AUSSCHREIBUNG###')"), 'PDF-Ausschreibung fügt den Marker als Text ein');
+check(source.includes("field.hasAttribute('data-editor-prospectus')"), 'PDF-Ausschreibung ist auf den Seiteninhalt-Editor begrenzt');
 
 console.log(`\n${checks} Editor-JavaScript-Prüfungen, ${failures} Fehler.`);
 process.exit(failures > 0 ? 1 : 0);

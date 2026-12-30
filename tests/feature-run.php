@@ -115,6 +115,113 @@ try {
     }
     $check($mailFailed, 'Rückgabewert false von mail() wird als Versandfehler gemeldet');
 
+    $smtpConfig = $mailConfig;
+    $smtpConfig['mail']['transport'] = 'smtp';
+    $smtpConfig['mail']['smtp'] = [
+        'host' => 'smtp.example.test',
+        'port' => 587,
+        'secure' => 'tls',
+        'username' => 'smtp-user',
+        'password' => 'fake-password',
+        'timeout' => 12,
+    ];
+    Config::init($smtpConfig);
+    $smtpMail = new class {
+        public string $Host = '';
+        public int $Port = 0;
+        public int $Timeout = 0;
+        public string $CharSet = '';
+        public string $SMTPSecure = '';
+        public bool $SMTPAutoTLS = false;
+        public bool $SMTPAuth = false;
+        public string $Username = '';
+        public string $Password = '';
+        public string $Subject = '';
+        public string $Body = '';
+        public string $ErrorInfo = '';
+        public bool $fail = false;
+        public bool $smtp = false;
+        public bool $html = true;
+        public array $from = [];
+        public array $addresses = [];
+
+        public function isSMTP(): void
+        {
+            $this->smtp = true;
+        }
+
+        public function setFrom(string $address, string $name): void
+        {
+            $this->from = [$address, $name];
+        }
+
+        public function addAddress(string $address): void
+        {
+            $this->addresses[] = $address;
+        }
+
+        public function isHTML(bool $html): void
+        {
+            $this->html = $html;
+        }
+
+        public function send(): bool
+        {
+            if ($this->fail) {
+                throw new RuntimeException('Authentication failed for smtp-user fake-password');
+            }
+            return true;
+        }
+    };
+    $smtpFactory = static fn (): object => $smtpMail;
+    (new Mailer(null, $smtpFactory))->send('recipient@example.com', 'SMTP Test', 'SMTP Body');
+    $check($smtpMail->smtp && $smtpMail->Host === 'smtp.example.test' && $smtpMail->Port === 587
+        && $smtpMail->Timeout === 12 && $smtpMail->CharSet === 'UTF-8'
+        && $smtpMail->SMTPSecure === 'tls' && $smtpMail->SMTPAutoTLS && $smtpMail->SMTPAuth
+        && $smtpMail->Username === 'smtp-user' && $smtpMail->Password === 'fake-password'
+        && $smtpMail->from === ['sender@example.com', 'Hess Sailcoaching']
+        && $smtpMail->addresses === ['recipient@example.com']
+        && $smtpMail->Subject === 'SMTP Test' && $smtpMail->Body === 'SMTP Body' && !$smtpMail->html,
+        'SMTP übergibt Server, TLS, Zugangsdaten und Nachricht an PHPMailer');
+
+    $smtpConfig['mail']['smtp']['secure'] = 'none';
+    $smtpConfig['mail']['smtp']['username'] = '';
+    $smtpConfig['mail']['smtp']['password'] = '';
+    Config::init($smtpConfig);
+    (new Mailer(null, $smtpFactory))->send('recipient@example.com', 'SMTP Test', 'SMTP Body');
+    $check($smtpMail->SMTPSecure === '' && !$smtpMail->SMTPAutoTLS && !$smtpMail->SMTPAuth,
+        'SMTP unterstützt none ohne automatische TLS- oder Authentifizierungsannahme');
+
+    $smtpConfig['mail']['smtp']['secure'] = 'tls';
+    $smtpConfig['mail']['smtp']['username'] = 'smtp-user';
+    $smtpConfig['mail']['smtp']['password'] = 'fake-password';
+    Config::init($smtpConfig);
+    $smtpMail->fail = true;
+    $smtpMail->ErrorInfo = 'Server details fake-password';
+    $smtpError = '';
+    try {
+        (new Mailer(null, $smtpFactory))->send('recipient@example.com', 'SMTP Test', 'SMTP Body');
+    } catch (RuntimeException $exception) {
+        $smtpError = $exception->getMessage();
+    }
+    $check(str_contains($smtpError, 'SMTP-Versand fehlgeschlagen')
+        && str_contains($smtpError, 'Authentication failed') && str_contains($smtpError, 'Server details')
+        && !str_contains($smtpError, 'smtp-user') && !str_contains($smtpError, 'fake-password'),
+        'SMTP-Fehler bleiben diagnosierbar und maskieren Zugangsdaten');
+
+    $smtpConfig['mail']['smtp']['host'] = '';
+    Config::init($smtpConfig);
+    $smtpMail->fail = false;
+    $smtpMail->smtp = false;
+    $smtpHostError = '';
+    try {
+        (new Mailer(null, $smtpFactory))->send('recipient@example.com', 'SMTP Test', 'SMTP Body');
+    } catch (RuntimeException $exception) {
+        $smtpHostError = $exception->getMessage();
+    }
+    $check(str_contains($smtpHostError, 'SMTP-Host') && !$smtpMail->smtp,
+        'Fehlender SMTP-Host wird vor dem Verbindungsaufbau abgelehnt');
+
     $mailConfig['mail']['transport'] = 'array';
     Config::init($mailConfig);
     $settings->saveMany([

@@ -9,7 +9,7 @@ Responsiver Relaunch der öffentlichen Website **hess-sailcoaching.com** als eig
 - Veranstaltungen mit Start, Ende, Ort, optionaler **Anmeldemaske** und **PDF-Ausschreibung je Sprache**. Fehlt das EN-PDF, wird das DE-PDF als Fallback verwendet.
 - PDF-Buttons mit PDF-Symbol erscheinen in der Veranstaltungs-Fact-Box und direkt vor den Teilnehmerrichtlinien. Der Inhalts-Marker `###AUSSCHREIBUNG###` erzeugt den Button zusätzlich an einer frei wählbaren Stelle; ohne PDF bleibt er unsichtbar.
 - Anmeldefelder entsprechend der Bestandsseite: Name, Adresse, E-Mail, Geburtsdatum, Bootsklasse, Charterboot und Wunschtermin – ergänzt um eine Pflicht-Einwilligung.
-- Anmeldungen werden **zuerst in MySQL gespeichert**. Danach werden eine Benachrichtigung an die im Admin hinterlegte Adresse und eine Bestätigung an die anmeldende Person über PHP `mail()` versendet. Im Anmeldebereich erscheint die Bestätigung anschließend statt der Formularfelder.
+- Anmeldungen werden **zuerst in MySQL gespeichert**. Danach werden eine Benachrichtigung an die im Admin hinterlegte Adresse und eine Bestätigung an die anmeldende Person über PHP `mail()` oder optional SMTP versendet. Im Anmeldebereich erscheint die Bestätigung anschließend statt der Formularfelder.
 - Admin-Übersicht mit Filter, Detailansicht, **CSV-Export**, erneutem E-Mail-Versand und **Löschen mit Bestätigungsdialog**. Fehler werden pro E-Mail protokolliert.
 - Allgemeine Einstellungen für **Footer DE/EN**, Einwilligungstexte, Standard-Headerbild, Anmelde-Empfänger und beliebig viele **Social-Media-Symbole rechts unten**.
 - Lokal importierte Bilder, Logo, Favicon und **19 PDF-Ausschreibungen**. Die neue Website benötigt die alte TYPO3-Installation für diese Assets nicht mehr.
@@ -22,7 +22,7 @@ Responsiver Relaunch der öffentlichen Website **hess-sailcoaching.com** als eig
 - Optional `gd` oder `imagick` für die generierten Open-Graph-Bildvarianten; ohne beide wird das jeweilige Originalbild verwendet.
 - MySQL **8+** oder MariaDB **10.4+**.
 - Apache mit `mod_rewrite` oder eine equivalente Rewrite-Regel.
-- Für den Versand mit PHP `mail()` einen auf dem Server konfigurierten Sendmail- beziehungsweise SMTP-Transport gemäß `php.ini`.
+- Für `MAIL_TRANSPORT=mail` einen auf dem Server konfigurierten Sendmail- beziehungsweise SMTP-Transport gemäß `php.ini`; für `MAIL_TRANSPORT=smtp` zusätzlich PHPMailer über Composer und einen erreichbaren SMTP-Server.
 - Ausreichende PHP-Upload-Limits für PDF-Dateien bis 20 MB, beispielsweise `upload_max_filesize=25M` und `post_max_size=25M`.
 - HTTPS im Produktivbetrieb.
 
@@ -30,7 +30,7 @@ Node.js wird **nicht** für die Produktivwebsite benötigt. Es wird nur für opt
 
 ## Installation
 
-1. Es sind keine Composer-Pakete mehr erforderlich. Der frühere PHPMailer/SMTP-Versand wurde durch PHP `mail()` ersetzt; `composer install` ist nicht nötig.
+1. Für den Standardversand mit PHP `mail()` wird PHPMailer nicht geladen. Für den optionalen SMTP-Versand ist die in `composer.json` eingetragene Abhängigkeit erforderlich; dafür einmal `composer install` ausführen.
 
 2. Konfiguration anlegen und Werte eintragen:
 
@@ -38,7 +38,7 @@ Node.js wird **nicht** für die Produktivwebsite benötigt. Es wird nur für opt
    cp .env.example .env
    ```
 
-   Wichtig sind insbesondere `APP_BASE_URL`, die MySQL-Zugangsdaten sowie `MAIL_TRANSPORT=mail`, Absenderadresse und Absendername. `.env` ist in `.gitignore` enthalten und darf nicht veröffentlicht werden.
+   Wichtig sind insbesondere `APP_BASE_URL`, die MySQL-Zugangsdaten sowie `MAIL_TRANSPORT=mail` (Standard) oder `MAIL_TRANSPORT=smtp`, Absenderadresse und Absendername. SMTP-Server und Zugangsdaten werden über die Variablen `SMTP_*` konfiguriert. `.env` ist in `.gitignore` enthalten und darf nicht veröffentlicht werden.
 
 3. Den **Document Root des Webservers auf `public/`** zeigen lassen. Bei Apache ist die mitgelieferte `public/.htaccess` für saubere URLs vorgesehen. Nur `public/` soll öffentlich erreichbar sein; `src/`, `config/`, `database/`, `storage/` und `.env` gehören nicht in einen öffentlichen Pfad.
 
@@ -77,18 +77,24 @@ Node.js wird **nicht** für die Produktivwebsite benötigt. Es wird nur für opt
    php scripts/create-admin.php admin@example.com "Stefan Hess" --reset-password
    ```
 
-## E-Mail-Versand mit PHP mail()
+## E-Mail-Versand mit `mail()` oder optional SMTP
 
-Die Empfängeradresse für neue Anmeldungen wird im Admin unter **Einstellungen** gepflegt. Der Produktivversand verwendet die native PHP-Funktion `mail()` mit UTF-8-Betreff und Text-Headern; PHPMailer und die bisherigen SMTP-Zugangsdaten werden nicht mehr benötigt.
+Die Empfängeradresse für neue Anmeldungen wird im Admin unter **Einstellungen** gepflegt. Standard ist die native PHP-Funktion `mail()` mit UTF-8-Betreff und Text-Headern. Bei `MAIL_TRANSPORT=smtp` übernimmt PHPMailer den Versand über den konfigurierten SMTP-Server; `mail()` bleibt dabei unverändert als Alternative verfügbar.
 
 | Variable | Bedeutung |
 |---|---|
-| `MAIL_TRANSPORT` | `mail` für Produktivbetrieb; `log` oder `array` nur für lokale Tests |
-| `MAIL_FROM_ADDRESS` | Absenderadresse, die der Server-Transport akzeptieren muss |
+| `MAIL_TRANSPORT` | `mail` (Standard) oder `smtp`; `log` und `array` nur für lokale Tests |
+| `MAIL_FROM_ADDRESS` | Absenderadresse für beide Transporte; muss vom Server beziehungsweise Provider akzeptiert werden |
 | `MAIL_FROM_NAME` | Angezeigter Absendername |
 | `MAIL_LOG_PATH` | Zieldatei bei `MAIL_TRANSPORT=log` |
+| `SMTP_HOST` | SMTP-Servername; bei `smtp` erforderlich |
+| `SMTP_PORT` | SMTP-Port, standardmäßig `587` |
+| `SMTP_SECURE` | `tls` für STARTTLS (Standard), `ssl` für SMTPS oder `none` ohne Verschlüsselung |
+| `SMTP_USERNAME` | Optionaler SMTP-Benutzername; leer bedeutet keine Authentifizierung |
+| `SMTP_PASSWORD` | Zugehöriges SMTP-Passwort; nur in `.env` oder der Serverumgebung setzen |
+| `SMTP_TIMEOUT` | Verbindungs-Timeout in Sekunden, standardmäßig `20` |
 
-**Wichtig:** Bei einer bestehenden `.env` muss `MAIL_TRANSPORT=mail` gesetzt werden. Ob `mail()` tatsächlich zustellt, hängt von der Serverkonfiguration in `php.ini` ab (Sendmail unter Linux beziehungsweise SMTP unter Windows). `log` und `array` versenden keine echten E-Mails. Vor dem Go-live einen echten Versand auf Staging testen und Absenderdomain, SPF/DKIM sowie die Freigabe der Absenderadresse beim Provider prüfen.
+**Wichtig:** Für SMTP zuerst `composer install` ausführen und die `SMTP_*`-Variablen in der nicht öffentlichen `.env` oder Serverumgebung setzen. Ob `mail()` tatsächlich zustellt, hängt von der Serverkonfiguration in `php.ini` ab (Sendmail unter Linux beziehungsweise SMTP unter Windows). `log` und `array` versenden keine echten E-Mails. SMTP-Fehler werden in der jeweiligen Anmeldung im Admin angezeigt; Benutzername und Passwort werden in diesen Fehlermeldungen maskiert. Vor dem Go-live einen echten Versand auf Staging testen und Absenderdomain, SPF/DKIM sowie die Freigabe der Absenderadresse beim Provider prüfen.
 
 Unter **Einstellungen → E-Mail-Vorlagen** lassen sich vier reine Textvorlagen pflegen: DE/EN jeweils für die Benachrichtigung an den Formularempfänger und die Bestätigung an den Formularabsender. Dynamische Inhalte werden über Marker wie `###EVENT_TITLE###` oder `###NAME###` eingefügt. Die vollständige Liste aller zwölf Marker mit Kurzbeschreibung steht direkt unter den Textfeldern. Leere Vorlagen verwenden die mitgelieferten Standardtexte; für diese Settings ist keine Datenbankschema-Änderung nötig.
 
@@ -99,6 +105,7 @@ Unter **Einstellungen → E-Mail-Vorlagen** lassen sich vier reine Textvorlagen 
 - **Editor:** Seiteninhalte und Footer DE/EN haben einen einfachen Rich-Text-Editor mit Fett, Kursiv, Links, geordneten/ungeordneten Listen und einfachen Tabellen; die Formatierungsleiste bleibt beim Scrollen unterhalb des Admin-Headers sichtbar; ohne JavaScript bleibt das HTML-Textarea nutzbar. Datumsfelder, Ort und die Anmeldeoption erscheinen nur bei einer **Veranstaltungsseite** und werden beim Speichern einer Inhaltsseite serverseitig verworfen. Seiteninhalte werden beim Speichern zuerst mit der Allowlist bereinigt und danach mit PHP Tidy beziehungsweise dem DOM-Fallback repariert und formatiert.
 - **Admin-Suche:** Die Seitenliste filtert über das Suchfeld nach DE/EN-Titel, Slug, Seitentyp, Ort und Status.
 - **Teilnahmehinweise:** Der Button **„HG:orange“** im Seiteninhalt-Editor rahmt den aktuellen Absatz mit `class="participation-guidelines"` ein und entfernt die Markierung bei erneuter Auswahl.
+- **PDF-Marker im Editor:** Der Button **„PDF-Ausschreibung“** fügt `###AUSSCHREIBUNG###` an der aktuellen Cursorposition ein. Er ist nur im Seiteninhalt-Editor verfügbar, nicht in den Footer-/Settings-Editoren.
 - **Headerbilder:** pro Sprachversion hochladen; JPEG, PNG, WebP und GIF bis 5 MB. Dateiname und MIME-Typ werden serverseitig geprüft. Für Social Sharing werden nach Möglichkeit JPEG-Varianten mit **1200×630** (Open Graph) und **1200×675** (Twitter/X) erzeugt.
 - **PDF-Ausschreibungen:** bei Veranstaltungen pro Sprache ein PDF bis 20 MB hochladen. MIME-Typ und PDF-Signatur werden geprüft. Vorhandene PDFs lassen sich je Sprache über das Löschen-Symbol entfernen. Das Frontend zeigt den Button **„PDF-Ausschreibung“** mit PDF-Symbol in der Fact-Box und vor den Teilnehmerrichtlinien. Der Marker `###AUSSCHREIBUNG###` im Inhalt platziert ihn zusätzlich an der gewünschten Stelle und wird ohne PDF entfernt. Ohne EN-PDF wird das DE-PDF verwendet; ein eigenes EN-PDF hat Vorrang.
 - **Anmeldemaske:** bei einer Veranstaltung die Checkbox **„Anmeldeformular auf dieser Seite anzeigen“** aktivieren. Nach dem Absenden erscheint die Bestätigung oder der Mailfehlerhinweis in der Anmeldekarte statt der Formularfelder und bleibt beim Neuladen erhalten.
@@ -123,7 +130,7 @@ php tests/run.php
 php tests/feature-run.php
 ```
 
-`tests/run.php` und `tests/feature-run.php` verwenden separate SQLite-Testdatenbanken und für Bestandstests den `array`-Mailtransport. Dafür wird lokal `pdo_sqlite` benötigt; produktiv bleibt MySQL die Ziel-Datenbank. Die Tests decken HTML-Tidy, Open Graph, native `mail()`-Header und Fehlerfälle, alle vier Mailvorlagen samt Marker-Ersetzung, PDF-Speicherung und -Fallbacks, den Inhalts-Marker `###AUSSCHREIBUNG###` inklusive Sprach-Fallback und leerer Ausgabe, Bestätigungsanzeige sowie die wiederholbare PDF-Migration ab. Temporäre Testdateien werden aufgeräumt.
+`tests/run.php` und `tests/feature-run.php` verwenden separate SQLite-Testdatenbanken und für Bestandstests den `array`-Mailtransport. Dafür wird lokal `pdo_sqlite` benötigt; produktiv bleibt MySQL die Ziel-Datenbank. Die Tests decken HTML-Tidy, Open Graph, native `mail()`-Header und Fehlerfälle, SMTP-Konfiguration und Fehlerbehandlung über einen Testdouble ohne Netzwerkversand, alle vier Mailvorlagen samt Marker-Ersetzung, PDF-Speicherung und -Fallbacks, den Inhalts-Marker `###AUSSCHREIBUNG###` inklusive Sprach-Fallback und leerer Ausgabe, Bestätigungsanzeige sowie die wiederholbare PDF-Migration ab. Temporäre Testdateien werden aufgeräumt.
 
 ### Content und Assets
 
@@ -147,12 +154,12 @@ Die HTTP-Tests sichern eine vorhandene `.env` und stellen sie danach wieder her.
 ### Lokaler Stand dieser Umsetzung
 
 - PHP-Syntaxprüfung: **52 Dateien, 0 Fehler**.
-- Fachlogik mit SQLite: **51 Bestands- und 27 Feature-Prüfungen, 0 Fehler**.
-- HTTP-Abläufe: **28 Fixture- und 111 Content-Prüfungen, 0 Fehler**.
+- Fachlogik mit SQLite: **51 Bestands- und 31 Feature-Prüfungen, 0 Fehler**.
+- HTTP-Abläufe: **28 Fixture- und 112 Content-Prüfungen, 0 Fehler**.
 - Content und Assets: **20 Prüfungen, 0 Fehler** für 19 Seiten, 38 Sprachversionen und 58 Assets.
-- Editor-JavaScript: **11 Prüfungen, 0 Fehler**; `git diff --check` ohne Fehler.
+- Editor-JavaScript: **14 Prüfungen, 0 Fehler**; `git diff --check` ohne Fehler.
 
-**Nicht lokal verifiziert:** ein echter MySQL-Server, die tatsächliche Zustellung über `mail()` sowie ein Browser-/Produktivtest. MySQL-Migration und nativer Mailversand müssen auf der Zielumgebung mit den realen Zugangsdaten und der Serverkonfiguration abgenommen werden.
+**Nicht lokal verifiziert:** ein echter MySQL-Server, die tatsächliche Zustellung über `mail()` oder SMTP sowie ein Browser-/Produktivtest. MySQL-Migration und beide Mailvarianten müssen auf der Zielumgebung mit den realen Zugangsdaten und der Serverkonfiguration abgenommen werden. Die SMTP-Tests verwenden einen Testdouble und bauen keine Netzwerkverbindung auf.
 
 ## Optionaler erneuter Content-Import
 

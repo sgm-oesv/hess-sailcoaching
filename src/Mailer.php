@@ -5,17 +5,21 @@ declare(strict_types=1);
 namespace HessSailcoaching;
 
 use Closure;
+use PHPMailer\PHPMailer\PHPMailer;
 use RuntimeException;
+use Throwable;
 
 final class Mailer
 {
     public static array $sentMessages = [];
 
     private ?Closure $mailFunction;
+    private ?Closure $smtpFactory;
 
-    public function __construct(?Closure $mailFunction = null)
+    public function __construct(?Closure $mailFunction = null, ?Closure $smtpFactory = null)
     {
         $this->mailFunction = $mailFunction;
+        $this->smtpFactory = $smtpFactory;
     }
 
     public function send(string $to, string $subject, string $textBody): void
@@ -64,6 +68,10 @@ final class Mailer
             }
             return;
         }
+        if ($transport === 'smtp') {
+            $this->sendSmtp($to, $subject, $textBody);
+            return;
+        }
         if ($transport !== 'mail') {
             throw new RuntimeException('Unbekannter Mail-Transport: ' . $transport);
         }
@@ -93,5 +101,93 @@ final class Mailer
         if (!$sent) {
             throw new RuntimeException('Die E-Mail konnte mit mail() nicht versendet werden.');
         }
+    }
+
+    private function sendSmtp(string $to, string $subject, string $textBody): void
+    {
+        $host = trim((string) config('mail.smtp.host', ''));
+        if ($host === '' || preg_match('/[\r\n]/', $host) === 1) {
+            throw new RuntimeException('SMTP-Host ist nicht gültig konfiguriert.');
+        }
+        $port = (int) config('mail.smtp.port', 587);
+        if ($port < 1 || $port > 65535) {
+            throw new RuntimeException('SMTP-Port ist nicht gültig konfiguriert.');
+        }
+        $timeout = (int) config('mail.smtp.timeout', 20);
+        if ($timeout < 1) {
+            throw new RuntimeException('SMTP-Timeout ist nicht gültig konfiguriert.');
+        }
+        $secure = strtolower(trim((string) config('mail.smtp.secure', 'tls')));
+        if (!in_array($secure, ['tls', 'ssl', 'none'], true)) {
+            throw new RuntimeException('SMTP-Verschlüsselung muss tls, ssl oder none sein.');
+        }
+
+        $fromAddress = trim((string) config('mail.from_address', 'no-reply@example.com'));
+        $fromName = trim((string) config('mail.from_name', 'Hess Sailcoaching'));
+        if (!filter_var($fromAddress, FILTER_VALIDATE_EMAIL)) {
+            throw new RuntimeException('Ungültige Absenderadresse.');
+        }
+        if (preg_match('/[\r\n]/', $fromName) === 1) {
+            throw new RuntimeException('Ungültiger Absendername.');
+        }
+
+        $username = (string) config('mail.smtp.username', '');
+        $password = (string) config('mail.smtp.password', '');
+        if ($this->smtpFactory === null && !class_exists(PHPMailer::class)) {
+            throw new RuntimeException('PHPMailer fehlt. Für SMTP bitte composer install ausführen.');
+        }
+
+        try {
+            $mail = $this->smtpFactory !== null
+                ? ($this->smtpFactory)()
+                : new PHPMailer(true);
+            $mail->isSMTP();
+            $mail->Host = $host;
+            $mail->Port = $port;
+            $mail->Timeout = $timeout;
+            $mail->CharSet = 'UTF-8';
+            $mail->SMTPSecure = $secure === 'none' ? '' : $secure;
+            $mail->SMTPAutoTLS = $secure !== 'none';
+            $mail->SMTPAuth = $username !== '';
+            if ($mail->SMTPAuth) {
+                $mail->Username = $username;
+                $mail->Password = $password;
+            }
+            $mail->setFrom($fromAddress, $fromName);
+            $mail->addAddress($to);
+            $mail->Subject = $subject;
+            $mail->Body = $textBody;
+            $mail->isHTML(false);
+            $sent = $mail->send();
+        } catch (Throwable $exception) {
+            $detail = trim($exception->getMessage());
+            $errorInfo = isset($mail) && is_object($mail) && isset($mail->ErrorInfo)
+                ? trim((string) $mail->ErrorInfo)
+                : '';
+            if ($errorInfo !== '' && !str_contains($detail, $errorInfo)) {
+                $detail = trim($detail . ' ' . $errorInfo);
+            }
+            $message = trim($this->redactSmtpSecrets($detail, $username, $password));
+            throw new RuntimeException(
+                'SMTP-Versand fehlgeschlagen: ' . ($message !== '' ? $message : 'Unbekannter Fehler.')
+            );
+        }
+
+        if (!$sent) {
+            $message = trim($this->redactSmtpSecrets((string) ($mail->ErrorInfo ?? ''), $username, $password));
+            throw new RuntimeException(
+                'SMTP-Versand fehlgeschlagen: ' . ($message !== '' ? $message : 'Unbekannter Fehler.')
+            );
+        }
+    }
+
+    private function redactSmtpSecrets(string $message, string $username, string $password): string
+    {
+        $secrets = array_values(array_filter(
+            [$username, $password],
+            static fn (string $value): bool => $value !== ''
+        ));
+
+        return $secrets === [] ? $message : str_replace($secrets, '[redacted]', $message);
     }
 }

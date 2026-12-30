@@ -31,7 +31,7 @@ if (!$socialRows) {
     <section class="form-section">
         <h2>Anmelde-E-Mails</h2>
         <div class="form-field"><label for="recipient">Empfängeradresse für neue Anmeldungen *</label><input id="recipient" type="email" name="registration_recipient" value="<?= e($field('registration_recipient')) ?>" required></div>
-        <p class="muted">Aktueller Versandweg: <strong><?= e($mailTransport) ?></strong>. Im Produktivbetrieb versendet PHP über <code>mail()</code>. Absenderadresse und Absendername werden über die Server-Umgebung konfiguriert.</p>
+        <p class="muted">Aktueller Versandweg: <strong><?= e($mailTransport) ?></strong>. Produktiv verfügbar sind <code>mail</code> und optional <code>smtp</code> über PHPMailer. Absenderadresse, Absendername und SMTP-Zugang werden über die Server-Umgebung konfiguriert; für SMTP ist <code>composer install</code> erforderlich.</p>
         <?php if ($mailTransport === 'log'): ?><div class="flash flash-error">Der Log-Transport schreibt E-Mails nur in eine Datei und versendet sie nicht wirklich.</div><?php endif; ?>
     </section>
     <div class="form-row">
