@@ -222,6 +222,81 @@ try {
     $check(str_contains($smtpHostError, 'SMTP-Host') && !$smtpMail->smtp,
         'Fehlender SMTP-Host wird vor dem Verbindungsaufbau abgelehnt');
 
+    $symfonyConfig = $mailConfig;
+    $symfonyConfig['mail']['transport'] = 'symfony';
+    $symfonyConfig['mail']['smtp'] = [
+        'host' => 'symfony.example.test',
+        'port' => 465,
+        'secure' => 'ssl',
+        'username' => 'symfony-user',
+        'password' => 'fake-symfony-password',
+        'timeout' => 9,
+    ];
+    Config::init($symfonyConfig);
+    $symfonyAdapter = new class {
+        public array $settings = [];
+        public string $to = '';
+        public string $subject = '';
+        public string $body = '';
+        public bool $fail = false;
+
+        public function send(array $settings, string $to, string $subject, string $textBody): void
+        {
+            $this->settings = $settings;
+            $this->to = $to;
+            $this->subject = $subject;
+            $this->body = $textBody;
+            if ($this->fail) {
+                throw new RuntimeException('Symfony authentication failed for symfony-user fake-symfony-password');
+            }
+        }
+    };
+    $symfonyFactory = static fn (): object => $symfonyAdapter;
+    (new Mailer(null, null, $symfonyFactory))->send('recipient@example.com', 'Symfony Test', 'Symfony Body');
+    $check($symfonyAdapter->settings['host'] === 'symfony.example.test'
+        && $symfonyAdapter->settings['port'] === 465
+        && $symfonyAdapter->settings['secure'] === 'ssl'
+        && $symfonyAdapter->settings['timeout'] === 9
+        && $symfonyAdapter->settings['fromAddress'] === 'sender@example.com'
+        && $symfonyAdapter->settings['username'] === 'symfony-user'
+        && $symfonyAdapter->to === 'recipient@example.com'
+        && $symfonyAdapter->subject === 'Symfony Test'
+        && $symfonyAdapter->body === 'Symfony Body',
+        'Symfony-Transport erhält SMTP-Einstellungen und Nachricht');
+
+    $adapterSource = (string) file_get_contents(ROOT_PATH . '/src/SymfonyMailerAdapter.php');
+    $check(str_contains($adapterSource, 'new EsmtpTransport')
+        && str_contains($adapterSource, 'setTimeout') && str_contains($adapterSource, 'new Email')
+        && str_contains($adapterSource, 'new SymfonyMailer') && str_contains($adapterSource, 'setAutoTls')
+        && str_contains($adapterSource, 'setRequireTls'),
+        'Symfony-Adapter verwendet EsmtpTransport, Email, Timeout und TLS-Optionen');
+
+    $symfonyAdapter->fail = true;
+    $symfonyError = '';
+    try {
+        (new Mailer(null, null, $symfonyFactory))->send('recipient@example.com', 'Symfony Test', 'Symfony Body');
+    } catch (RuntimeException $exception) {
+        $symfonyError = $exception->getMessage();
+    }
+    $check(str_contains($symfonyError, 'Symfony-Versand fehlgeschlagen')
+        && str_contains($symfonyError, 'Symfony authentication failed')
+        && !str_contains($symfonyError, 'symfony-user')
+        && !str_contains($symfonyError, 'fake-symfony-password'),
+        'Symfony-Fehler bleiben diagnosierbar und maskieren Zugangsdaten');
+
+    $symfonyConfig['mail']['smtp']['host'] = '';
+    Config::init($symfonyConfig);
+    $symfonyAdapter->fail = false;
+    $symfonyAdapter->settings = [];
+    $symfonyHostError = '';
+    try {
+        (new Mailer(null, null, $symfonyFactory))->send('recipient@example.com', 'Symfony Test', 'Symfony Body');
+    } catch (RuntimeException $exception) {
+        $symfonyHostError = $exception->getMessage();
+    }
+    $check(str_contains($symfonyHostError, 'SMTP-Host') && $symfonyAdapter->settings === [],
+        'Symfony validiert den SMTP-Host vor dem Adapteraufruf');
+
     $mailConfig['mail']['transport'] = 'array';
     Config::init($mailConfig);
     $settings->saveMany([

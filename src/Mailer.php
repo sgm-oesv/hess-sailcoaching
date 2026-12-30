@@ -15,11 +15,16 @@ final class Mailer
 
     private ?Closure $mailFunction;
     private ?Closure $smtpFactory;
+    private ?Closure $symfonyFactory;
 
-    public function __construct(?Closure $mailFunction = null, ?Closure $smtpFactory = null)
-    {
+    public function __construct(
+        ?Closure $mailFunction = null,
+        ?Closure $smtpFactory = null,
+        ?Closure $symfonyFactory = null
+    ) {
         $this->mailFunction = $mailFunction;
         $this->smtpFactory = $smtpFactory;
+        $this->symfonyFactory = $symfonyFactory;
     }
 
     public function send(string $to, string $subject, string $textBody): void
@@ -72,6 +77,10 @@ final class Mailer
             $this->sendSmtp($to, $subject, $textBody);
             return;
         }
+        if ($transport === 'symfony') {
+            $this->sendSymfony($to, $subject, $textBody);
+            return;
+        }
         if ($transport !== 'mail') {
             throw new RuntimeException('Unbekannter Mail-Transport: ' . $transport);
         }
@@ -105,6 +114,78 @@ final class Mailer
 
     private function sendSmtp(string $to, string $subject, string $textBody): void
     {
+        $settings = $this->smtpSettings();
+        $username = $settings['username'];
+        $password = $settings['password'];
+        if ($this->smtpFactory === null && !class_exists(PHPMailer::class)) {
+            throw new RuntimeException('PHPMailer fehlt. Für SMTP bitte composer install ausführen.');
+        }
+
+        try {
+            $mail = $this->smtpFactory !== null
+                ? ($this->smtpFactory)()
+                : new PHPMailer(true);
+            $mail->isSMTP();
+            $mail->Host = $settings['host'];
+            $mail->Port = $settings['port'];
+            $mail->Timeout = $settings['timeout'];
+            $mail->CharSet = 'UTF-8';
+            $mail->SMTPSecure = $settings['secure'] === 'none' ? '' : $settings['secure'];
+            $mail->SMTPAutoTLS = $settings['secure'] !== 'none';
+            $mail->SMTPAuth = $username !== '';
+            if ($mail->SMTPAuth) {
+                $mail->Username = $username;
+                $mail->Password = $password;
+            }
+            $mail->setFrom($settings['fromAddress'], $settings['fromName']);
+            $mail->addAddress($to);
+            $mail->Subject = $subject;
+            $mail->Body = $textBody;
+            $mail->isHTML(false);
+            $sent = $mail->send();
+        } catch (Throwable $exception) {
+            $detail = trim($exception->getMessage());
+            $errorInfo = isset($mail) && is_object($mail) && isset($mail->ErrorInfo)
+                ? trim((string) $mail->ErrorInfo)
+                : '';
+            if ($errorInfo !== '' && !str_contains($detail, $errorInfo)) {
+                $detail = trim($detail . ' ' . $errorInfo);
+            }
+            $message = trim($this->redactSmtpSecrets($detail, $username, $password));
+            throw new RuntimeException(
+                'SMTP-Versand fehlgeschlagen: ' . ($message !== '' ? $message : 'Unbekannter Fehler.')
+            );
+        }
+
+        if (!$sent) {
+            $message = trim($this->redactSmtpSecrets((string) ($mail->ErrorInfo ?? ''), $username, $password));
+            throw new RuntimeException(
+                'SMTP-Versand fehlgeschlagen: ' . ($message !== '' ? $message : 'Unbekannter Fehler.')
+            );
+        }
+    }
+
+    private function sendSymfony(string $to, string $subject, string $textBody): void
+    {
+        $settings = $this->smtpSettings();
+        $username = $settings['username'];
+        $password = $settings['password'];
+
+        try {
+            $adapter = $this->symfonyFactory !== null
+                ? ($this->symfonyFactory)()
+                : new SymfonyMailerAdapter();
+            $adapter->send($settings, $to, $subject, $textBody);
+        } catch (Throwable $exception) {
+            $message = trim($this->redactSmtpSecrets($exception->getMessage(), $username, $password));
+            throw new RuntimeException(
+                'Symfony-Versand fehlgeschlagen: ' . ($message !== '' ? $message : 'Unbekannter Fehler.')
+            );
+        }
+    }
+
+    private function smtpSettings(): array
+    {
         $host = trim((string) config('mail.smtp.host', ''));
         if ($host === '' || preg_match('/[\r\n]/', $host) === 1) {
             throw new RuntimeException('SMTP-Host ist nicht gültig konfiguriert.');
@@ -131,54 +212,16 @@ final class Mailer
             throw new RuntimeException('Ungültiger Absendername.');
         }
 
-        $username = (string) config('mail.smtp.username', '');
-        $password = (string) config('mail.smtp.password', '');
-        if ($this->smtpFactory === null && !class_exists(PHPMailer::class)) {
-            throw new RuntimeException('PHPMailer fehlt. Für SMTP bitte composer install ausführen.');
-        }
-
-        try {
-            $mail = $this->smtpFactory !== null
-                ? ($this->smtpFactory)()
-                : new PHPMailer(true);
-            $mail->isSMTP();
-            $mail->Host = $host;
-            $mail->Port = $port;
-            $mail->Timeout = $timeout;
-            $mail->CharSet = 'UTF-8';
-            $mail->SMTPSecure = $secure === 'none' ? '' : $secure;
-            $mail->SMTPAutoTLS = $secure !== 'none';
-            $mail->SMTPAuth = $username !== '';
-            if ($mail->SMTPAuth) {
-                $mail->Username = $username;
-                $mail->Password = $password;
-            }
-            $mail->setFrom($fromAddress, $fromName);
-            $mail->addAddress($to);
-            $mail->Subject = $subject;
-            $mail->Body = $textBody;
-            $mail->isHTML(false);
-            $sent = $mail->send();
-        } catch (Throwable $exception) {
-            $detail = trim($exception->getMessage());
-            $errorInfo = isset($mail) && is_object($mail) && isset($mail->ErrorInfo)
-                ? trim((string) $mail->ErrorInfo)
-                : '';
-            if ($errorInfo !== '' && !str_contains($detail, $errorInfo)) {
-                $detail = trim($detail . ' ' . $errorInfo);
-            }
-            $message = trim($this->redactSmtpSecrets($detail, $username, $password));
-            throw new RuntimeException(
-                'SMTP-Versand fehlgeschlagen: ' . ($message !== '' ? $message : 'Unbekannter Fehler.')
-            );
-        }
-
-        if (!$sent) {
-            $message = trim($this->redactSmtpSecrets((string) ($mail->ErrorInfo ?? ''), $username, $password));
-            throw new RuntimeException(
-                'SMTP-Versand fehlgeschlagen: ' . ($message !== '' ? $message : 'Unbekannter Fehler.')
-            );
-        }
+        return [
+            'host' => $host,
+            'port' => $port,
+            'timeout' => $timeout,
+            'secure' => $secure,
+            'fromAddress' => $fromAddress,
+            'fromName' => $fromName,
+            'username' => (string) config('mail.smtp.username', ''),
+            'password' => (string) config('mail.smtp.password', ''),
+        ];
     }
 
     private function redactSmtpSecrets(string $message, string $username, string $password): string
